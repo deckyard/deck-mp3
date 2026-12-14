@@ -66,13 +66,10 @@ mp3.save(mp3.withTag($track, $edited), $track.path);
 The zero value of `Tag` is an empty tag; `emptyTag()` returns the same for
 use in an expression.
 
-A list field is built in a local and assigned, because `$tag.comments[] = x`
-is a parse error in Jennifer:
+A list field takes appends in place:
 
 ```jennifer
-def comments as list of mp3.Comment init [];
-$comments[] = mp3.Comment{language: "eng", description: "", text: "a note"};
-$tag.comments = $comments;
+$tag.comments[] = mp3.Comment{language: "eng", description: "", text: "a note"};
 ```
 
 ## Comments

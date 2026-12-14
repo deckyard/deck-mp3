@@ -11,6 +11,8 @@ ID3v1 and ID3v1.1 with the 192-entry genre table, MPEG frame headers with
 Xing, Info and VBRI stream headers, and M3U / M3U8 playlists. One `Tag`
 struct covers every tag version, for reading and for writing.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 ## Install
 
 ```sh
@@ -21,7 +23,7 @@ jvc vendors the `src/` subtree to `vendor/deckyard/mp3/`. Without jvc, copy
 `src/` (the entry module `mp3.j` and `topics/`) from a checkout or a
 `deckyard-mp3-<version>.tar.gz` release archive into that directory.
 
-Requires Jennifer 0.28.0 or newer, and runs on `jennifer-tiny`. No network,
+Requires Jennifer 0.29.0 or newer, and runs on `jennifer-tiny`. No network,
 subprocess or database; only `open`, `save`, `writeFile`, `openPlaylist` and
 `savePlaylist` touch the disk, through `fs`.
 

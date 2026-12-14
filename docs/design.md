@@ -119,9 +119,8 @@ The deck assumes a file may be crafted:
 - `tools/fuzz.j`, run by `tools/check-extra.sh`, throws truncated, bent,
   spliced and random inputs at every reader with a fixed seed and checks
   that nothing raises, that `strip` is idempotent and that rewriting at
-  ID3v2.2, 2.3 and 2.4 preserves tag and audio byte for byte. It found two
-  bugs (a corrupt encoding byte costing the whole read, an overflowing
-  leading integer), both now regression tests.
+  ID3v2.2, 2.3 and 2.4 preserves tag and audio byte for byte. A corrupt
+  encoding byte and an overflowing leading integer have regression tests.
 - `tools/check-extra.sh` also checks that `src/` holds no stray files and
   that every export is covered.
 - `tools/doc-claims.j` checks that every number and listing the guides show
@@ -143,11 +142,11 @@ writer.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.28.0` for `jennifer` and `jennifer-tiny`: the `binary` integer
-  writers (`binary.fromUint`, M29.54) arrived in 0.28.0, the UTF-8 codecs of
-  `encoding.encode` / `decode` and `strings.replicate` in 0.27.0. The deck
+- Floor `>=0.29.0` for `jennifer` and `jennifer-tiny`, for the declared
+  return types of the exported functions; 0.28.0 brought the `binary`
+  integer writers (`binary.fromUint`, M29.54). It also covers the UTF-8
+  codecs of `encoding.encode` / `decode` and `strings.replicate`. The deck
   stays runnable on `jennifer-tiny`.
-- The `binary` library's integer readers (`binary.readUint` and friends),
-  first shipped in 0.26.0.
+- The `binary` library's integer readers (`binary.readUint` and friends).
 - `compress` (zlib for compressed frames), `encoding` (the text encodings),
   `uuid` (temporary names) and `fs`.

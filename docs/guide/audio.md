@@ -120,8 +120,7 @@ A truncated header keeps the fields read before the end. Layouts are in
 ## Cost
 
 The frame walk is the deck's hot loop: one table lookup and one comparison
-per frame, with no function call. In profiling on a five-megabyte file the
-walk took 83 ms before this, and a version that called one small helper per
-frame spent a fifth of that on call overhead. Skip the walk with
+per frame, with no function call: a small helper called per frame would add
+a call's overhead to every frame. Skip the walk with
 `parseWith($data, false)` when bulk-reading a library where an estimate is
 enough.

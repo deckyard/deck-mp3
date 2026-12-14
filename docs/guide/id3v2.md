@@ -123,7 +123,7 @@ A damaged tag yields what can be read:
   where an identifier belongs, or a size that cannot be read ends the frame
   list; the frames before it are kept;
 - an ID3v2.4 frame size written as a plain integer instead of synchsafe is
-  detected (see [Plain sizes in ID3v2.4](../reference/id3.md#plain-sizes-in-id3v24));
+  detected (see [Plain sizes in ID3v2.4](../reference/id3-frames.md#plain-sizes-in-id3v24));
 - a zlib-compressed frame is expanded only when it states a decompressed
   length of at most 16 MiB and expands to at most 16 MiB; otherwise,
   or when it does not decompress, its body is kept compressed, so a crafted

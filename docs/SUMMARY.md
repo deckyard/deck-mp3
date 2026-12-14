@@ -13,10 +13,13 @@
 - [The audio stream](guide/audio.md)
 - [Reading and writing files](guide/files.md)
 - [Playlists](guide/playlists.md)
+- [Errors](guide/errors.md)
 
 # Reference
 
 - [The ID3 formats on disk](reference/id3.md)
+
+- [ID3v2 frames](reference/id3-frames.md)
 - [The MPEG frame header](reference/mpeg.md)
 - [Cheatsheet](reference/cheatsheet.md)
 - [Design](design.md)
