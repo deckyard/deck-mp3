@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 /**
  * fuzz - throw malformed input at every reader and assert it holds.
@@ -24,10 +24,10 @@
  * Every random value comes from a seeded `math.randSeed`, so a failure here
  * reproduces exactly.
  *
- * Two bugs came out of this sweep, both now regressed by the unit suite:
- * a corrupt text-encoding byte raised out of `parse`
+ * The unit suite covers what this sweep has found: a corrupt text-encoding
+ * byte raising out of `parse`
  * (`testACorruptEncodingByteCostsOneFrameNotTheRead`), and a twenty-digit
- * `#EXTINF` duration overflowed `int64`
+ * `#EXTINF` duration overflowing `int64`
  * (`testLeadingIntSaturatesRatherThanOverflowing`).
  *
  *   jennifer run tools/fuzz.j
