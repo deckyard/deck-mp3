@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the ID3v2 container: header, frames, unsynchronisation.
 # Spliced into mp3.j via include - not a standalone module.
@@ -112,7 +112,7 @@ def struct FramePayload {
  * @return {int} the tag size including header and footer, or `0` when the
  *     file does not open with an ID3v2 tag
  */
-export func id3v2Size(data as bytes) {
+export func id3v2Size(data as bytes) as int {
     if (not magicAt($data, 0, "ID3") or len($data) < ID3V2_HEADER_SIZE) {
         return 0;
     }
@@ -146,7 +146,7 @@ export func id3v2Size(data as bytes) {
  *   def id3 as mp3.Id3v2 init mp3.readId3v2($data);
  *   io.printf("ID3v2.%d, %d frames\n", $id3.major, len($id3.frames));
  */
-export func readId3v2(data as bytes) {
+export func readId3v2(data as bytes) as Id3v2 {
     def tag as Id3v2;
     if (not magicAt($data, 0, "ID3") or len($data) < ID3V2_HEADER_SIZE) {
         return $tag;
@@ -561,7 +561,7 @@ func unsynchronise(data as bytes) {
  * @param id {string} the frame identifier
  * @return {bool} true when at least one frame has that identifier
  */
-export func hasFrame(tag as Id3v2, id as string) {
+export func hasFrame(tag as Id3v2, id as string) as bool {
     for (def f in $tag.frames) {
         if ($f.id == $id) {
             return true;
@@ -580,7 +580,7 @@ export func hasFrame(tag as Id3v2, id as string) {
  *   def title as mp3.Id3v2Frame init mp3.frame($id3, "TIT2");
  *   io.printf("%s\n", mp3.frameText($title));
  */
-export func frame(tag as Id3v2, id as string) {
+export func frame(tag as Id3v2, id as string) as Id3v2Frame {
     for (def f in $tag.frames) {
         if ($f.id == $id) {
             return $f;
@@ -599,7 +599,7 @@ export func frame(tag as Id3v2, id as string) {
  * @param id {string} the frame identifier
  * @return {list of Id3v2Frame} the matching frames, possibly none
  */
-export func framesWithId(tag as Id3v2, id as string) {
+export func framesWithId(tag as Id3v2, id as string) as list of Id3v2Frame {
     def found as list of Id3v2Frame init [];
     for (def f in $tag.frames) {
         if ($f.id == $id) {
@@ -622,7 +622,7 @@ export func framesWithId(tag as Id3v2, id as string) {
  * @example
  *   mp3.frameText(mp3.frame($id3, "TPE1"));   # "Maike Vandervaart"
  */
-export func frameText(f as Id3v2Frame) {
+export func frameText(f as Id3v2Frame) as string {
     def values as list of string init frameValues($f);
     if (len($values) == 0) {
         return "";
@@ -641,7 +641,7 @@ export func frameText(f as Id3v2Frame) {
  * @param f {Id3v2Frame} the frame to read
  * @return {list of string} the values, in order, with the empties removed
  */
-export func frameValues(f as Id3v2Frame) {
+export func frameValues(f as Id3v2Frame) as list of string {
     if ($f.id == "") {
         return [];
     }
@@ -674,7 +674,7 @@ export func frameValues(f as Id3v2Frame) {
  * @param f {Id3v2Frame} the frame to read
  * @return {string} the description, or `""` when the frame has none
  */
-export func frameDescription(f as Id3v2Frame) {
+export func frameDescription(f as Id3v2Frame) as string {
     if (len($f.data) < 1 or not isUserFrame($f.id)) {
         return "";
     }
@@ -742,7 +742,7 @@ func urlFrameValues(f as Id3v2Frame) {
  * @example
  *   def raw as bytes init mp3.renderId3v2($frames, 4, 1024);
  */
-export func renderId3v2(frames as list of Id3v2Frame, major as int, padding as int) {
+export func renderId3v2(frames as list of Id3v2Frame, major as int, padding as int) as bytes {
     requireWritableMajor($major);
     if ($padding < 0) {
         fail("padding cannot be negative");

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - what the MPEG frame stream itself says: duration, bitrate, VBR.
 # Spliced into mp3.j via include - not a standalone module.
@@ -112,7 +112,7 @@ def struct FrameScan {
  *   io.printf("%d kbit/s %s\n", $info.bitrate // 1000,
  *       mp3.channelModeName($info.channelMode));
  */
-export func readAudio(data as bytes, start as int, end as int) {
+export func readAudio(data as bytes, start as int, end as int) as AudioInfo {
     return readAudioWith($data, $start, $end, true);
 }
 
@@ -131,7 +131,7 @@ export func readAudio(data as bytes, start as int, end as int) {
  *     how long the stream is
  * @return {AudioInfo} what the stream says
  */
-export func readAudioWith(data as bytes, start as int, end as int, scan as bool) {
+export func readAudioWith(data as bytes, start as int, end as int, scan as bool) as AudioInfo {
     def info as AudioInfo;
     $info.vbrHeader = emptyVbrHeader();
     def stop as int init $end;
@@ -536,7 +536,7 @@ func averageBitrate(streamBytes as int, durationMs as int, fallback as int) {
  *   mp3.formatDuration(214000);    # "3:34"
  *   mp3.formatDuration(3754000);   # "1:02:34"
  */
-export func formatDuration(durationMs as int) {
+export func formatDuration(durationMs as int) as string {
     def total as int init $durationMs // 1000;
     if ($total < 0) {
         $total = 0;

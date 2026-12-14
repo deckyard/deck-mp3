@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - M3U and M3U8 playlists.
 # Spliced into mp3.j via include - not a standalone module.
@@ -57,7 +57,7 @@ export def struct Playlist {
  *   def pl as mp3.Playlist init mp3.newPlaylist();
  *   $pl = mp3.addEntry($pl, mp3.entryFromTrack($track));
  */
-export func newPlaylist() {
+export func newPlaylist() as Playlist {
     return Playlist{title: "", extended: true, entries: []};
 }
 
@@ -69,7 +69,7 @@ export func newPlaylist() {
  * @param duration {int} how long it plays in seconds, or `DURATION_UNKNOWN`
  * @return {PlaylistEntry} the entry
  */
-export func playlistEntry(path as string, title as string, duration as int) {
+export func playlistEntry(path as string, title as string, duration as int) as PlaylistEntry {
     return PlaylistEntry{
         path: $path,
         title: $title,
@@ -97,7 +97,7 @@ export func playlistEntry(path as string, title as string, duration as int) {
  * @param entry {PlaylistEntry} the entry to append
  * @return {Playlist} a fresh playlist; the argument is not changed
  */
-export func addEntry(playlist as Playlist, entry as PlaylistEntry) {
+export func addEntry(playlist as Playlist, entry as PlaylistEntry) as Playlist {
     def entries as list of PlaylistEntry init $playlist.entries;
     $entries[] = $entry;
     return Playlist{title: $playlist.title, extended: $playlist.extended, entries: $entries};
@@ -114,7 +114,7 @@ export func addEntry(playlist as Playlist, entry as PlaylistEntry) {
  * @example
  *   $pl = mp3.addEntries($pl, $album);
  */
-export func addEntries(playlist as Playlist, entries as list of PlaylistEntry) {
+export func addEntries(playlist as Playlist, entries as list of PlaylistEntry) as Playlist {
     def grown as list of PlaylistEntry init $playlist.entries;
     for (def e in $entries) {
         $grown[] = $e;
@@ -135,7 +135,7 @@ export func addEntries(playlist as Playlist, entries as list of PlaylistEntry) {
  * @example
  *   $pl = mp3.addEntry($pl, mp3.entryFromTrack(mp3.open("song.mp3")));
  */
-export func entryFromTrack(track as Track) {
+export func entryFromTrack(track as Track) as PlaylistEntry {
     def entry as PlaylistEntry init playlistEntry($track.path, "", DURATION_UNKNOWN);
     $entry.title = entryTitle($track);
     $entry.album = $track.tag.album;
@@ -185,7 +185,7 @@ func entryTitle(track as Track) {
  *   def pl as mp3.Playlist init mp3.parsePlaylist($text);
  *   for (def e in $pl.entries) { io.printf("%s\n", $e.path); }
  */
-export func parsePlaylist(text as string) {
+export func parsePlaylist(text as string) as Playlist {
     def playlist as Playlist init Playlist{title: "", extended: false, entries: []};
     def pending as PlaylistEntry init playlistEntry("", "", DURATION_UNKNOWN);
     def group as string init "";
@@ -303,7 +303,7 @@ func stripBom(text as string) {
  * @example
  *   fs.writeString("set.m3u8", mp3.buildPlaylist($pl));
  */
-export func buildPlaylist(playlist as Playlist) {
+export func buildPlaylist(playlist as Playlist) as string {
     def lines as list of string init [];
     if ($playlist.extended) {
         $lines[] = EXTM3U;
@@ -343,7 +343,7 @@ export func buildPlaylist(playlist as Playlist) {
  * @example
  *   mp3.formatDuration(mp3.playlistDuration($pl) * 1000);   # "1:14:02"
  */
-export func playlistDuration(playlist as Playlist) {
+export func playlistDuration(playlist as Playlist) as int {
     def total as int init 0;
     for (def e in $playlist.entries) {
         if ($e.duration > 0) {
@@ -369,7 +369,7 @@ export func playlistDuration(playlist as Playlist) {
  * @example
  *   $pl = mp3.resolvePlaylist($pl, path.dir("/music/set.m3u8"));
  */
-export func resolvePlaylist(playlist as Playlist, baseDir as string) {
+export func resolvePlaylist(playlist as Playlist, baseDir as string) as Playlist {
     def out as Playlist init $playlist;
     def entries as list of PlaylistEntry init [];
     for (def e in $playlist.entries) {
@@ -411,7 +411,7 @@ func isUrl(entryPath as string) {
  * @example
  *   def pl as mp3.Playlist init mp3.openPlaylist("/music/set.m3u8");
  */
-export func openPlaylist(playlistPath as string) {
+export func openPlaylist(playlistPath as string) as Playlist {
     def raw as bytes init fs.readBytes($playlistPath);
     def text as string init "";
     try {
@@ -434,7 +434,7 @@ export func openPlaylist(playlistPath as string) {
  * @example
  *   mp3.savePlaylist($pl, "/music/set.m3u8");
  */
-export func savePlaylist(playlist as Playlist, playlistPath as string) {
+export func savePlaylist(playlist as Playlist, playlistPath as string) as null {
     def text as string init buildPlaylist($playlist);
     def extension as string init strings.lower(path.ext($playlistPath));
     if ($extension != ".m3u8" and isLatin1($text)) {

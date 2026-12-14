@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the four ID3v2 text encodings, and the strings built on them.
 # Spliced into mp3.j via include - not a standalone module.
@@ -88,7 +88,7 @@ func textEncodingOf(byte as int) {
  * @return {string} the decoded text
  * @throws {Error} when `enc` is not 0-3
  */
-export func decodeText(data as bytes, enc as int) {
+export func decodeText(data as bytes, enc as int) as string {
     if (not isTextEncoding($enc)) {
         fail("unknown ID3v2 text encoding " + convert.toString($enc));
     }
@@ -202,7 +202,7 @@ func utf16Unit(data as bytes, offset as int, bigEndian as bool) {
  * @throws {Error} when `enc` is not 0-3, or when `s` has a character
  *     ISO-8859-1 cannot spell and `enc` is `TEXT_LATIN1`
  */
-export func encodeText(s as string, enc as int) {
+export func encodeText(s as string, enc as int) as bytes {
     if (not isTextEncoding($enc)) {
         fail("unknown ID3v2 text encoding " + convert.toString($enc));
     }

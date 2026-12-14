@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the 128-byte ID3v1 tag in the last block of the file.
 # Spliced into mp3.j via include - not a standalone module.
@@ -68,7 +68,7 @@ func id3v1Offset(data as bytes) {
  *       io.printf("%s / %s\n", $v1.artist, mp3.genreName($v1.genre));
  *   }
  */
-export func readId3v1(data as bytes) {
+export func readId3v1(data as bytes) as Id3v1 {
     def tag as Id3v1 init emptyId3v1();
     def at as int init id3v1Offset($data);
     if ($at < 0) {
@@ -143,7 +143,7 @@ func fixedField(data as bytes, offset as int, width as int) {
  *   $v1.title = "Ich war müde leer nicht mehr da";
  *   def block as bytes init mp3.renderId3v1($v1);   # 128 bytes
  */
-export func renderId3v1(tag as Id3v1) {
+export func renderId3v1(tag as Id3v1) as bytes {
     def parts as list of bytes init [];
     $parts[] = latin1Bytes("TAG");
     $parts[] = fixedBytes($tag.title, 30);

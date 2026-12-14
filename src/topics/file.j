@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the whole file: where the audio is, and how to put a tag back.
 # Spliced into mp3.j via include - not a standalone module.
@@ -85,7 +85,7 @@ export def struct AudioRange {
  *
  * @return {WriteOptions} the defaults
  */
-export func defaultOptions() {
+export func defaultOptions() as WriteOptions {
     return WriteOptions{major: DEFAULT_MAJOR, padding: DEFAULT_PADDING, id3v2: true, id3v1: false};
 }
 
@@ -101,7 +101,7 @@ export func defaultOptions() {
  *   def opts as mp3.WriteOptions init mp3.optionsFor($track);
  *   def out as bytes init mp3.write($data, $tag, $opts);
  */
-export func optionsFor(track as Track) {
+export func optionsFor(track as Track) as WriteOptions {
     def opts as WriteOptions init defaultOptions();
     if ($track.id3v2.present) {
         $opts.major = $track.id3v2.major;
@@ -122,7 +122,7 @@ export func optionsFor(track as Track) {
  *   def r as mp3.AudioRange init mp3.audioRange($data);
  *   io.printf("%d audio bytes\n", $r.end - $r.start);
  */
-export func audioRange(data as bytes) {
+export func audioRange(data as bytes) as AudioRange {
     def start as int init id3v2Size($data);
     def end as int init len($data);
     def v1 as int init id3v1Offset($data);
@@ -143,7 +143,7 @@ export func audioRange(data as bytes) {
  * @example
  *   fs.writeBytes("bare.mp3", mp3.strip(fs.readBytes("tagged.mp3")));
  */
-export func strip(data as bytes) {
+export func strip(data as bytes) as bytes {
     def range as AudioRange init audioRange($data);
     return $data[$range.start..$range.end];
 }
@@ -160,7 +160,7 @@ export func strip(data as bytes) {
  *   def track as mp3.Track init mp3.parse(fs.readBytes("song.mp3"));
  *   io.printf("%s\n", $track.tag.title);
  */
-export func parse(data as bytes) {
+export func parse(data as bytes) as Track {
     return parseWith($data, true);
 }
 
@@ -175,7 +175,7 @@ export func parse(data as bytes) {
  *     length
  * @return {Track} everything the file says
  */
-export func parseWith(data as bytes, scan as bool) {
+export func parseWith(data as bytes, scan as bool) as Track {
     def track as Track;
     def range as AudioRange init audioRange($data);
     $track.id3v2 = readId3v2($data);
@@ -195,7 +195,7 @@ export func parseWith(data as bytes, scan as bool) {
  *   def track as mp3.Track init mp3.open("song.mp3");
  *   io.printf("%s - %s\n", $track.tag.artist, $track.tag.title);
  */
-export func open(path as string) {
+export func open(path as string) as Track {
     def track as Track init parse(fs.readBytes($path));
     $track.path = $path;
     return $track;
@@ -212,7 +212,7 @@ export func open(path as string) {
  *   $tag.genre = "Ambient";
  *   $track = mp3.withTag($track, $tag);
  */
-export func withTag(track as Track, tag as Tag) {
+export func withTag(track as Track, tag as Tag) as Track {
     def out as Track init $track;
     $out.tag = $tag;
     return $out;
@@ -234,7 +234,7 @@ export func withTag(track as Track, tag as Tag) {
  * @example
  *   def out as bytes init mp3.write($data, $tag, mp3.defaultOptions());
  */
-export func write(data as bytes, tag as Tag, options as WriteOptions) {
+export func write(data as bytes, tag as Tag, options as WriteOptions) as bytes {
     def parts as list of bytes init [];
     def head as bytes init headerBytes($tag, $options);
     if (len($head) > 0) {
@@ -301,7 +301,11 @@ func trailerBytes(tag as Tag, options as WriteOptions) {
  * @example
  *   mp3.writeFile("song.mp3", "song.mp3", $tag, mp3.defaultOptions());
  */
-export func writeFile(source as string, target as string, tag as Tag, options as WriteOptions) {
+export func writeFile(
+    source as string,
+    target as string,
+    tag as Tag,
+    options as WriteOptions) as null {
     def data as bytes init fs.readBytes($source);
     def range as AudioRange init audioRange($data);
     def head as bytes init headerBytes($tag, $options);
@@ -374,7 +378,7 @@ func removeQuietly(path as string) {
  *   $tag.title = "Ich war müde leer nicht mehr da";
  *   mp3.save(mp3.withTag($track, $tag), $track.path);
  */
-export func save(track as Track, target as string) {
+export func save(track as Track, target as string) as null {
     if ($track.path == "") {
         fail("this track was parsed from a buffer and has no source file");
     }
@@ -394,7 +398,7 @@ export func save(track as Track, target as string) {
  *   mp3.describe($track);
  *   # "Maike Vandervaart - Ich war müde leer nicht mehr da  4:18  160 kbit/s VBR  44100 Hz  stereo"
  */
-export func describe(track as Track) {
+export func describe(track as Track) as string {
     def parts as list of string init [];
     def who as string init $track.tag.artist;
     def what as string init $track.tag.title;

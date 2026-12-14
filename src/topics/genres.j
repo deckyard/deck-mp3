@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the ID3v1 numeric genre table.
 # Spliced into mp3.j via include - not a standalone module.
@@ -225,7 +225,7 @@ export def const GENRE_NONE as int init 255;
  *   mp3.genreName(17);    # "Rock"
  *   mp3.genreName(255);   # ""
  */
-export func genreName(number as int) {
+export func genreName(number as int) as string {
     if ($number < 0 or $number >= GENRE_COUNT) {
         return "";
     }
@@ -243,7 +243,7 @@ export func genreName(number as int) {
  *   mp3.genreNumber("rock");       # 17
  *   mp3.genreNumber("Chiptune");   # -1
  */
-export func genreNumber(name as string) {
+export func genreNumber(name as string) as int {
     def want as string init strings.lower(strings.trim($name));
     if ($want == "") {
         return -1;
@@ -279,7 +279,7 @@ export func genreNumber(name as string) {
  *   mp3.resolveGenre("(17)Surf");      # "Surf"
  *   mp3.resolveGenre("Chiptune");      # "Chiptune"
  */
-export func resolveGenre(raw as string) {
+export func resolveGenre(raw as string) as string {
     def text as string init strings.trim($raw);
     if ($text == "") {
         return "";

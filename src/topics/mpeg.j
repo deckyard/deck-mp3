@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the four-byte MPEG audio frame header.
 # Spliced into mp3.j via include - not a standalone module.
@@ -223,7 +223,7 @@ func isFrameHeaderAt(data as bytes, offset as int) {
  *   def h as mp3.FrameHeader init mp3.parseFrameHeader($data, $start);
  *   io.printf("%d kbit/s, %d Hz\n", $h.bitrate // 1000, $h.sampleRate);
  */
-export func parseFrameHeader(data as bytes, offset as int) {
+export func parseFrameHeader(data as bytes, offset as int) as FrameHeader {
     if (not isFrameHeaderAt($data, $offset)) {
         fail("no MPEG audio frame header at offset " + convert.toString($offset));
     }
@@ -548,7 +548,7 @@ func chainHolds(data as bytes, offset as int, count as int) {
  * @param version {MpegVersion} the generation
  * @return {string} `"MPEG-1"`, `"MPEG-2"` or `"MPEG-2.5"`
  */
-export func versionName(version as MpegVersion) {
+export func versionName(version as MpegVersion) as string {
     match ($version) {
         when Mpeg1 { return "MPEG-1"; }
         when Mpeg2 { return "MPEG-2"; }
@@ -562,7 +562,7 @@ export func versionName(version as MpegVersion) {
  * @param layer {Layer} the layer
  * @return {string} `"Layer I"`, `"Layer II"` or `"Layer III"`
  */
-export func layerName(layer as Layer) {
+export func layerName(layer as Layer) as string {
     match ($layer) {
         when LayerI { return "Layer I"; }
         when LayerII { return "Layer II"; }
@@ -576,7 +576,7 @@ export func layerName(layer as Layer) {
  * @param mode {ChannelMode} the mode
  * @return {string} `"stereo"`, `"joint stereo"`, `"dual channel"` or `"mono"`
  */
-export func channelModeName(mode as ChannelMode) {
+export func channelModeName(mode as ChannelMode) as string {
     match ($mode) {
         when Stereo { return "stereo"; }
         when JointStereo { return "joint stereo"; }

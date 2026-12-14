@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # mp3 - the version-independent view of a tag, and the mapping under it.
 # Spliced into mp3.j via include - not a standalone module.
@@ -240,7 +240,7 @@ export def struct Tag {
  *   def tag as mp3.Tag init mp3.emptyTag();
  *   $tag.title = "Ich war müde leer nicht mehr da";
  */
-export func emptyTag() {
+export func emptyTag() as Tag {
     def tag as Tag;
     return $tag;
 }
@@ -257,7 +257,7 @@ export func emptyTag() {
  *   mp3.canonicalFrameId("TT2");    # "TIT2"
  *   mp3.canonicalFrameId("TIT2");   # "TIT2"
  */
-export func canonicalFrameId(id as string) {
+export func canonicalFrameId(id as string) as string {
     if (maps.has(V22_TO_V23, $id)) {
         return V22_TO_V23[$id];
     }
@@ -294,7 +294,7 @@ func versionFrameId(id as string, major as int) {
  * @example
  *   def tag as mp3.Tag init mp3.tagFromId3v2(mp3.readId3v2($data));
  */
-export func tagFromId3v2(id3 as Id3v2) {
+export func tagFromId3v2(id3 as Id3v2) as Tag {
     def tag as Tag;
     if (not $id3.present) {
         return $tag;
@@ -539,7 +539,7 @@ func imageFormatOf(mimeType as string) {
  * @example
  *   mp3.pictureTypeName(3);   # "Cover (front)"
  */
-export func pictureTypeName(kind as int) {
+export func pictureTypeName(kind as int) as string {
     if ($kind < 0 or $kind >= len(PICTURE_TYPES)) {
         return "";
     }
@@ -557,7 +557,7 @@ export func pictureTypeName(kind as int) {
  *   def cover as mp3.Picture init mp3.coverArt($tag);
  *   if (len($cover.data) > 0) { fs.writeBytes("cover.jpg", $cover.data); }
  */
-export func coverArt(tag as Tag) {
+export func coverArt(tag as Tag) as Picture {
     for (def p in $tag.pictures) {
         if ($p.kind == PICTURE_FRONT_COVER) {
             return $p;
@@ -577,7 +577,7 @@ export func coverArt(tag as Tag) {
  * @param tag {Tag} the tag to look in
  * @return {string} the comment text, or `""` when there are none
  */
-export func commentText(tag as Tag) {
+export func commentText(tag as Tag) as string {
     for (def c in $tag.comments) {
         if ($c.description == "") {
             return $c.text;
@@ -595,7 +595,7 @@ export func commentText(tag as Tag) {
  * @param v1 {Id3v1} the tag to read
  * @return {Tag} the unified view; an absent tag gives an empty one
  */
-export func tagFromId3v1(v1 as Id3v1) {
+export func tagFromId3v1(v1 as Id3v1) as Tag {
     def tag as Tag;
     if (not $v1.present) {
         return $tag;
@@ -627,7 +627,7 @@ export func tagFromId3v1(v1 as Id3v1) {
  * @param fallback {Tag} the tag that fills its gaps
  * @return {Tag} a fresh tag; neither argument is changed
  */
-export func mergeTags(primary as Tag, fallback as Tag) {
+export func mergeTags(primary as Tag, fallback as Tag) as Tag {
     def out as Tag init $primary;
     $out.title = firstSet($out.title, $fallback.title);
     $out.artist = firstSet($out.artist, $fallback.artist);
@@ -697,7 +697,7 @@ func firstSet(preferred as string, fallback as string) {
  *   def frames as list of Id3v2Frame init mp3.framesFromTag($tag, 4);
  *   def raw as bytes init mp3.renderId3v2($frames, 4, 1024);
  */
-export func framesFromTag(tag as Tag, major as int) {
+export func framesFromTag(tag as Tag, major as int) as list of Id3v2Frame {
     requireWritableMajor($major);
     # Collected as two parallel lists and appended in one pass. Threading the
     # growing frame list through a per-field helper would deep-copy it on
@@ -834,7 +834,7 @@ func textFrameValues(tag as Tag, major as int) {
  * @example
  *   def f as Id3v2Frame init mp3.textFrame("TIT2", "Ich war müde leer nicht mehr da", 4);
  */
-export func textFrame(id as string, value as string, major as int) {
+export func textFrame(id as string, value as string, major as int) as Id3v2Frame {
     requireWritableMajor($major);
     def text as string init withoutNuls($value);
     def enc as int init pickEncoding($text, $major);
@@ -1013,7 +1013,7 @@ func numberText(number as int) {
  * @example
  *   def block as bytes init mp3.renderId3v1(mp3.id3v1FromTag($tag));
  */
-export func id3v1FromTag(tag as Tag) {
+export func id3v1FromTag(tag as Tag) as Id3v1 {
     def out as Id3v1;
     $out.present = true;
     $out.title = $tag.title;
