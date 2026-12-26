@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # ID3v1 and genres
 
 ID3v1 is the last 128 bytes of the file (`ID3V1_SIZE`): `TAG` and six
