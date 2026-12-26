@@ -28,7 +28,7 @@ The ID3v1 genre table and the ID3v2 `TCON` resolver.
 |---|---|---|
 | `genreName(number)` | `string` | The name of genre 0-191, else `""`. |
 | `genreNumber(name)` | `int` | The number of a genre name, ignoring case and outer whitespace; `-1` if unknown. |
-| `resolveGenre(raw)` | `string` | `TCON` text (`Rock`, `17`, `(17)`, `(17)Surf`, `(RX)`, `(CR)`) to a name; unresolvable text comes back trimmed. |
+| `resolveGenre(raw)` | `string` | `TCON` text (`Rock`, `17`, `(17)`, `(17)Surf`, `(17)(20)`, `(RX)`, `(CR)`) to a name; unresolvable text comes back trimmed. |
 
 ## Text encodings
 
@@ -141,10 +141,18 @@ Everything the audio stream itself says about a file.
 | `durationMs as int` | how long the stream plays, in milliseconds |
 | `exact as bool` | whether `frames` and `durationMs` were counted or stated, not estimated |
 
+### `ReadOptions`
+
+How to read a file.
+
+| Field | Meaning |
+|---|---|
+| `scan as bool` | walk every frame when no VBR header states the length; default `true` |
+
 | Signature | Returns | Does |
 |---|---|---|
-| `readAudio(data, start, end)` | `AudioInfo` | Describe the MPEG audio between two offsets, walking every frame when no VBR header states the length. |
-| `readAudioWith(data, start, end, scan)` | `AudioInfo` | `readAudio`; with `scan` false, estimate instead of walking. |
+| `readAudio(data, start, end, opts?)` | `AudioInfo` | Describe the MPEG audio between two offsets, walking every frame when no VBR header states the length; with `scan` false, estimate. |
+| `readAudioWith(data, start, end, scan)` | `AudioInfo` | Deprecated: `readAudio` with `ReadOptions`. |
 | `formatDuration(durationMs)` | `string` | `m:ss`, or `h:mm:ss` from one hour; seconds truncated, negative as `0:00`. |
 
 ## ID3v1
@@ -329,12 +337,12 @@ Where the audio starts and ends within a file.
 | `optionsFor(track)` | `WriteOptions` | The file's ID3v2 version (else `DEFAULT_MAJOR`), ID3v1 only if it had one. |
 | `audioRange(data)` | `AudioRange` | The bytes between the ID3v2 and ID3v1 tags. |
 | `strip(data)` | `bytes` | `data` without its ID3v2 and ID3v1 tags. |
-| `parse(data)` | `Track` | Read a buffer; `path` is `""`. |
-| `parseWith(data, scan)` | `Track` | `parse`; with `scan` false, skip the frame walk. |
+| `parse(data, opts?)` | `Track` | Read a buffer; `path` is `""`. `ReadOptions` as for `readAudio`. |
+| `parseWith(data, scan)` | `Track` | Deprecated: `parse` with `ReadOptions`. |
 | `open(path)` | `Track` | Read a file; `path` is set. |
 | `withTag(track, tag)` | `Track` | A copy of `track` with `tag`. |
 | `write(data, tag, options)` | `bytes` | The audio of `data` with new tags; old tags are discarded. |
-| `writeFile(source, target, tag, options)` | `null` | `write` from file to file, atomically by rename. |
+| `writeFile(source, target, tag, options)` | `null` | `write` from file to file, atomically by rename; keeps the target's permission bits. |
 | `save(track, target)` | `null` | `writeFile` from `track.path` with `optionsFor(track)`; throws when `path` is empty. |
 | `describe(track)` | `string` | One line: names, duration, bitrate, rate, channel mode, separated by two spaces. |
 
@@ -375,7 +383,7 @@ A playlist.
 | `addEntries(playlist, entries)` | `Playlist` | Append a list of entries with one copy. |
 | `entryFromTrack(track)` | `PlaylistEntry` | An entry for `track.path`, titled from the tag, duration rounded to seconds. |
 | `parsePlaylist(text)` | `Playlist` | Read M3U or extended M3U text; never throws. |
-| `buildPlaylist(playlist)` | `string` | Playlist text, `\n` line endings. |
+| `buildPlaylist(playlist)` | `string` | Playlist text, `\n` line endings; throws when a path holds a line break. |
 | `playlistDuration(playlist)` | `int` | Total seconds; unknown durations count as 0. |
 | `resolvePlaylist(playlist, baseDir)` | `Playlist` | Join relative paths onto `baseDir`; does not confine them. |
 | `openPlaylist(playlistPath)` | `Playlist` | Read a file as UTF-8, or ISO-8859-1 when not valid UTF-8. |

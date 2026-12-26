@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - what the MPEG frame stream itself says: duration, bitrate, VBR.
 # Spliced into mp3.j via include - not a standalone module.
@@ -96,15 +96,27 @@ def struct FrameScan {
 };
 
 /**
+ * How to read a file. A field left out keeps its default.
+ *
+ * @field scan {bool} whether to walk every frame when no VBR header states
+ *     how long the stream is; without the walk the duration is an estimate
+ */
+export def struct ReadOptions {
+    scan as bool init true
+};
+
+/**
  * Analyse the MPEG audio between two offsets.
  *
  * Walks every frame when no VBR header states the frame count, which is the
- * only way to an exact duration for a VBR file without one. Use
- * {@link readAudioWith} to skip the walk. `end` is clamped to `len(data)`.
+ * only way to an exact duration for a VBR file without one. With `scan` false
+ * and no VBR header, `durationMs` is the stream size divided by the first
+ * frame's bitrate and `exact` is false. `end` is clamped to `len(data)`.
  *
  * @param data {bytes} the whole file
  * @param start {int} where the audio may begin, past any ID3v2 tag
  * @param end {int} one past the last audio byte, before any ID3v1 tag
+ * @param opts? {ReadOptions} whether to walk the frames
  * @return {AudioInfo} what the stream says; `present` is false when no frame
  *     was found
  * @example
@@ -112,26 +124,7 @@ def struct FrameScan {
  *   io.printf("%d kbit/s %s\n", $info.bitrate // 1000,
  *       mp3.channelModeName($info.channelMode));
  */
-export func readAudio(data as bytes, start as int, end as int) as AudioInfo {
-    return readAudioWith($data, $start, $end, true);
-}
-
-/**
- * Analyse the MPEG audio, choosing whether to count every frame.
- *
- * With `scan` false and no VBR header, `durationMs` is the stream size
- * divided by the first frame's bitrate and `exact` comes back false. An
- * encoder-written VBR header is read either way, and makes the answer exact
- * without any scanning.
- *
- * @param data {bytes} the whole file
- * @param start {int} where the audio may begin, past any ID3v2 tag
- * @param end {int} one past the last audio byte, before any ID3v1 tag
- * @param scan {bool} whether to walk the frame chain when no VBR header says
- *     how long the stream is
- * @return {AudioInfo} what the stream says
- */
-export func readAudioWith(data as bytes, start as int, end as int, scan as bool) as AudioInfo {
+export func readAudio(data as bytes, start as int, end as int, opts? as ReadOptions) as AudioInfo {
     def info as AudioInfo;
     $info.vbrHeader = emptyVbrHeader();
     def stop as int init $end;
@@ -160,11 +153,25 @@ export func readAudioWith(data as bytes, start as int, end as int, scan as bool)
     if ($vbrHeader.frames > 0) {
         return finishFromVbrHeader($info, $header, $vbrHeader);
     }
-    if ($scan) {
+    if ($opts.scan) {
         return finishFromScan($info, $data, $header, $stop);
     }
     $info.durationMs = durationFromBitrate($info.length, $header.bitrate);
     return $info;
+}
+
+/**
+ * {@link readAudio} with `scan` as a plain argument.
+ *
+ * @deprecated use readAudio(data, start, end, mp3.ReadOptions{scan: false})
+ * @param data {bytes} the whole file
+ * @param start {int} where the audio may begin, past any ID3v2 tag
+ * @param end {int} one past the last audio byte, before any ID3v1 tag
+ * @param scan {bool} whether to walk every frame
+ * @return {AudioInfo} what the stream says
+ */
+export func readAudioWith(data as bytes, start as int, end as int, scan as bool) as AudioInfo {
+    return readAudio($data, $start, $end, ReadOptions{scan: $scan});
 }
 
 /**
@@ -228,6 +235,8 @@ func finishFromScan(info as AudioInfo, data as bytes, header as FrameHeader, sto
  * shape word rejects anything that is not a frame of the stream's shape. A
  * legal frame of a different shape rebuilds the table instead of being
  * mis-sized. A bitrate index that differs from the first frame's sets `vbr`.
+ * Where the chain breaks, the walk goes on at the next frame it finds, so
+ * damage in the middle costs only the frames it hit.
  *
  * @param data {bytes} the whole file
  * @param first {FrameHeader} the first frame's header
@@ -245,6 +254,7 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
     def samples as int init 0;
     def vbr as bool init false;
     def at as int init $first.offset;
+    def skipped as int init 0;
 
     # This is the one loop in the deck that runs millions of times on a real
     # library, and `jennifer profile` charges it per statement, so it is
@@ -256,18 +266,25 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
     while ($at + 4 <= $stop) {
         def b2 as int init $data[$at + 2];
         def shapeHere as int init (($data[$at + 1] & 0xfe) << 8) | ($b2 & 0x0c);
+        def size as int init $sizes[$b2];
         if ($shapeHere != $shape or $data[$at] != 0xff) {
-            if (not isFrameHeaderAt($data, $at)) {
+            $size = 0;
+            if (isFrameHeaderAt($data, $at)) {
+                def changed as FrameHeader init parseFrameHeader($data, $at);
+                $sizes = frameSizeByByte($changed, $b2 & 0x0c);
+                $shape = frameShapeAt($data, $at);
+                $samplesEach = $changed.samples;
+                $size = $sizes[$b2];
+            }
+        }
+        if ($size == 0) {
+            def next as int init resumeOffset($data, $at, $stop, $shape);
+            if ($next < 0) {
                 break;
             }
-            def changed as FrameHeader init parseFrameHeader($data, $at);
-            $sizes = frameSizeByByte($changed, $b2 & 0x0c);
-            $shape = frameShapeAt($data, $at);
-            $samplesEach = $changed.samples;
-        }
-        def size as int init $sizes[$b2];
-        if ($size == 0) {
-            break;
+            $skipped = $skipped + $next - $at;
+            $at = $next;
+            continue;
         }
         if (($b2 & 0xf0) != $firstIndex) {
             $vbr = true;
@@ -276,7 +293,40 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
         $samples = $samples + $samplesEach;
         $at = $at + $size;
     }
-    return FrameScan{frames: $frames, samples: $samples, bytes: $at - $first.offset, vbr: $vbr};
+    return FrameScan{
+        frames: $frames,
+        samples: $samples,
+        bytes: $at - $first.offset - $skipped,
+        vbr: $vbr
+    };
+}
+
+/**
+ * Where the frame chain goes on after damage.
+ *
+ * Stricter than {@link findFrameHeader}: two frames in a row must have the
+ * stream's shape, so the artwork of a trailing APE tag is not taken for
+ * audio.
+ *
+ * @param data {bytes} the whole file
+ * @param from {int} where the chain broke
+ * @param stop {int} one past the last audio byte
+ * @param shape {int} the shape of the frames so far, see {@link frameShapeAt}
+ * @return {int} the offset of the next frame, or `-1` when there is none
+ */
+func resumeOffset(data as bytes, from as int, stop as int, shape as int) {
+    def at as int init findFrameHeader($data, $from, $stop);
+    while ($at >= 0) {
+        if (frameShapeAt($data, $at) == $shape) {
+            def end as int init $at + parseFrameHeader($data, $at).frameSize;
+            if ($end + 4 <= $stop and isFrameHeaderAt($data, $end) and frameShapeAt($data, $end) ==
+                $shape) {
+                return $at;
+            }
+        }
+        $at = findFrameHeader($data, $at + 1, $stop);
+    }
+    return -1;
 }
 
 /**

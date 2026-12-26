@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - the four-byte MPEG audio frame header.
 # Spliced into mp3.j via include - not a standalone module.
@@ -507,7 +507,7 @@ func findFrameHeader(data as bytes, from as int, limit as int) {
         if ($hit < 0 or $hit >= $stop) {
             return -1;
         }
-        if (isFrameHeaderAt($data, $hit) and chainHolds($data, $hit, 2)) {
+        if (isFrameHeaderAt($data, $hit) and chainHolds($data, $hit, $stop, 2)) {
             return $hit;
         }
         $at = $hit + 1;
@@ -518,24 +518,24 @@ func findFrameHeader(data as bytes, from as int, limit as int) {
 /**
  * Whether `count` further frames follow the one at `offset`.
  *
- * A frame that runs off the end of the buffer counts as holding: the last
+ * A frame that runs to or past the end of the audio counts as holding: the last
  * frame of a truncated file is still a frame.
  *
  * @param data {bytes} the buffer
  * @param offset {int} where the first frame starts
+ * @param stop {int} one past the last audio byte
  * @param count {int} how many following frames to confirm
  * @return {bool} true when the chain holds for `count` frames
  */
-func chainHolds(data as bytes, offset as int, count as int) {
+func chainHolds(data as bytes, offset as int, stop as int, count as int) {
     def at as int init $offset;
-    def size as int init len($data);
     for (def i as int init 0; $i < $count; $i = $i + 1) {
         if (not isFrameHeaderAt($data, $at)) {
             return false;
         }
         def header as FrameHeader init parseFrameHeader($data, $at);
         $at = $at + $header.frameSize;
-        if ($at >= $size) {
+        if ($at >= $stop) {
             return true;
         }
     }

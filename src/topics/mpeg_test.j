@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the mpeg topic, and the MPEG fixtures every
 # later overlay builds its test files from.
@@ -253,11 +253,11 @@ func testFindFrameHeaderReturnsMinusOneWhenThereIsNone() {
 
 func testChainHoldsFollowsTheFrames() {
     def data as bytes init silentStream(3);
-    testing.assertTrue(chainHolds($data, 0, 2));
-    testing.assertTrue(chainHolds($data, 417, 2));
+    testing.assertTrue(chainHolds($data, 0, len($data), 2));
+    testing.assertTrue(chainHolds($data, 417, len($data), 2));
     # the last frame runs to the end of the buffer, which still counts
-    testing.assertTrue(chainHolds($data, 834, 2));
-    testing.assertFalse(chainHolds(binary.make(417, 0), 0, 1));
+    testing.assertTrue(chainHolds($data, 834, len($data), 2));
+    testing.assertFalse(chainHolds(binary.make(417, 0), 0, 417, 1));
 }
 
 func testChannelModeIsUsableAsADeclaredType() {
@@ -271,4 +271,10 @@ func testChannelModeIsUsableAsADeclaredType() {
     testing.assertEqual(versionName($version), "MPEG-2.5");
     def layer as Layer;
     testing.assertEqual(layerName($layer), "Layer I");
+}
+
+func testASingleFrameBeforeAnId3v1TagIsAudio() {
+    def data as bytes init binary.join([silentFrame(), renderId3v1(emptyId3v1())]);
+    testing.assertEqual(findFrameHeader($data, 0, 417), 0);
+    testing.assertEqual(parse($data).audio.frames, 1);
 }

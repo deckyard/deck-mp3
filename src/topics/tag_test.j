@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the tag topic.
 # Spliced into mp3_test.j via include - run with:
@@ -572,5 +572,20 @@ func testABadMediaTypeCannotBreakThePictureItIsWrittenTo() {
             testing.assertEqual($back.pictures[0].description, "front");
             testing.assertEqual($back.pictures[0].data, binary.make(16, 0x89));
         }
+    }
+}
+
+func testANulInAValueDoesNotCutItShort() {
+    def nul as string init convert.fromCodepoint(0);
+    def tag as Tag init emptyTag();
+    $tag.extra["key"] = "a" + $nul + "b";
+    $tag.comments[] = Comment{language: "eng", description: "", text: "c" + $nul + "d"};
+    for (def major in 2..5) {
+        def back as Tag init tagFromId3v2(readId3v2(renderId3v2(
+            framesFromTag($tag, $major),
+            $major,
+            0)));
+        testing.assertEqual($back.extra["key"], "ab");
+        testing.assertEqual(commentText($back), "cd");
     }
 }

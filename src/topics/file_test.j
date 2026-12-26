@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the file topic.
 # Spliced into mp3_test.j via include - run with:
@@ -147,7 +147,7 @@ func testOptionsForPreservesWhatTheFileHad() {
 
 func testParseWithoutScanningSkipsTheFrameWalk() {
     def data as bytes init wholeFile(fullTag(), defaultOptions(), 5);
-    def track as Track init parseWith($data, false);
+    def track as Track init parse($data, ReadOptions{scan: false});
     testing.assertTrue($track.audio.present);
     testing.assertFalse($track.audio.exact);
     testing.assertEqual($track.audio.frames, 0);
@@ -308,4 +308,25 @@ func testWriteFileLeavesNoTemporaryBehindWhenItFails() {
     # nothing is left beside the source but the source
     testing.assertEqual(len(fs.list($dir)), 1);
     fs.removeAll($dir);
+}
+
+# The temporary file of a replaced target is private from its creation on.
+func testTheTemporaryFileIsPrivate() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def file as string init path.join($dir, "private.mp3");
+    fs.writeBytes($file, silentStream(3));
+    def temp as string init tempFor($file);
+    testing.assertEqual(fs.stat($temp).mode & 0o777, 0o600);
+    testing.assertEqual(path.dir($temp), path.dir($file));
+}
+
+func testWriteFileKeepsThePermissionBits() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    def file as string init path.join($dir, "private.mp3");
+    fs.writeBytes($file, silentStream(3));
+    fs.chmod($file, 0o600);
+    writeFile($file, $file, emptyTag(), defaultOptions());
+    testing.assertEqual(fs.stat($file).mode & 0o777, 0o600);
 }

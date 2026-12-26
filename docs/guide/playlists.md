@@ -47,9 +47,6 @@ mp3.playlistDuration($pl);   # seconds; unknown durations count as nothing
 - a leading byte-order mark is dropped, `\r\n` line endings are accepted, and
   blank lines are skipped.
 
-`parsePlaylist` appends with `addEntry`, so parsing is quadratic in the
-number of entries (see [Long playlists](#long-playlists)).
-
 ## Building one
 
 ```jennifer
@@ -145,6 +142,10 @@ three.mp3
 `#PLAYLIST` is written only when `title` is set. `#EXTGRP` is written when
 the group changes to a non-empty value; `#EXTALB` and `#EXTART` are not
 written. Because a group carries forward on reading, an entry with no group
-that follows a grouped one reads back in that group. Lines end in `\n`, and
+that follows a grouped one reads back in that group.
+
+A line break in a title or group is written as a space, and a relative path
+that starts with `#` gets `./` in front. A path with a line break cannot be
+written and is an `mp3` error. Lines end in `\n`, and
 the text ends with one. `tools/doc-claims.j` checks this listing against
 `buildPlaylist`.

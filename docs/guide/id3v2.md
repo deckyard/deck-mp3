@@ -125,8 +125,8 @@ A damaged tag yields what can be read:
 - an ID3v2.4 frame size written as a plain integer instead of synchsafe is
   detected (see [Plain sizes in ID3v2.4](../reference/id3-frames.md#plain-sizes-in-id3v24));
 - a zlib-compressed frame is expanded only when it states a decompressed
-  length of at most 16 MiB and expands to at most 16 MiB; otherwise,
-  or when it does not decompress, its body is kept compressed, so a crafted
+  length of at most 16 MiB and expands to at most 16 MiB, and while the
+  tag's frames together stay within 64 MiB; otherwise, or when it does not decompress, its body is kept compressed, so a crafted
   file cannot make the reader allocate what it asks for;
 - an encrypted frame is dropped;
 - a grouped frame loses its group byte;

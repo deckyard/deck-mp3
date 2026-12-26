@@ -66,13 +66,16 @@ Out of scope:
   explicitly.
 - **Atomic writes.** `writeFile` streams into a temporary file beside the
   target and renames it over the target. Beside the target because a rename
-  cannot cross filesystems; the temporary name carries a random v4 UUID so
-  nobody can pre-create it as a symlink. A symlinked target therefore becomes
+  cannot cross filesystems. A temporary file that replaces a target is
+  created readable by its owner only and takes the target's permission bits
+  once its content is complete. The temporary name is random, so nobody can
+  pre-create it as a symlink. A symlinked target therefore becomes
   a regular file. A failed write removes the temporary file.
 - **Duration without a full scan when possible.** A Xing or VBRI header
   gives the exact frame count. Without one and without a scan, the duration
   is estimated from the first frame's bitrate and `exact` is false; a full
-  scan walks the frame chain with a table-driven frame-size lookup. CBR keeps
+  scan walks the frame chain with a table-driven frame-size lookup and steps
+  over damage to the next two frames of the same shape. CBR keeps
   the declared bitrate; only VBR gets an average.
 - **Value semantics.** `withTag`, `mergeTags`, `addEntry` and the other
   changing functions return fresh values; the calling shape is
@@ -98,9 +101,9 @@ passed on unchanged. The deck has no server, so it has no error struct.
 The deck assumes a file may be crafted:
 
 - A compressed frame is expanded only when it states a decompressed length
-  of at most 16 MiB, and the result is checked against that bound again, so
-  a crafted frame cannot dictate a huge allocation. Otherwise the body is
-  kept compressed.
+  of at most 16 MiB, and expansion stops at that bound whatever the frame
+  states. The frames of one tag share a budget of 64 MiB. Otherwise the body
+  is kept compressed.
 - Every byte read is bounds-checked; sizes are validated against what is
   left of the tag before a frame is cut out.
 - A leading number in a text field (track, disc, genre reference) saturates
@@ -142,11 +145,9 @@ writer.
 
 ## Dependencies on the interpreter
 
-- Floor `>=0.29.0` for `jennifer` and `jennifer-tiny`, for the declared
-  return types of the exported functions; 0.28.0 brought the `binary`
-  integer writers (`binary.fromUint`, M29.54). It also covers the UTF-8
-  codecs of `encoding.encode` / `decode` and `strings.replicate`. The deck
-  stays runnable on `jennifer-tiny`.
+- Floor `>=0.31.0` for `jennifer` and `jennifer-tiny`, for the options of
+  `compress.unpack` that cap a frame while it expands. The deck stays
+  runnable on `jennifer-tiny`.
 - The `binary` library's integer readers (`binary.readUint` and friends).
 - `compress` (zlib for compressed frames), `encoding` (the text encodings),
   `uuid` (temporary names) and `fs`.

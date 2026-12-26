@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - the whole file: where the audio is, and how to put a tag back.
 # Spliced into mp3.j via include - not a standalone module.
@@ -28,6 +28,30 @@ def const TEMP_SUFFIX as string init ".mp3tmp";
  */
 func tempPath(target as string) {
     return $target + "." + uuid.v4() + TEMP_SUFFIX;
+}
+
+/**
+ * The temporary file for a write to `target`.
+ *
+ * One that replaces a file is created here, readable by its owner only, so
+ * nobody can open it before it has the target's permission bits. For a new
+ * file there is nothing to protect: it is only named, and gets the default
+ * mode when it is opened.
+ *
+ * @param target {string} where the finished file goes
+ * @return {string} the temporary file's path
+ * @throws {Error} when it cannot be created
+ */
+func tempFor(target as string) {
+    if (not fs.exists($target)) {
+        return tempPath($target);
+    }
+    def slash as int init strings.lastIndexOf($target, "/");
+    def dir as string init ".";
+    if ($slash >= 0) {
+        $dir = $target[..$slash + 1];
+    }
+    return fs.makeTempFile($dir, ".mp3-", TEMP_SUFFIX);
 }
 
 /**
@@ -155,34 +179,32 @@ export func strip(data as bytes) as bytes {
  * ID3v1 tag (see {@link mergeTags}). Does not throw on malformed content.
  *
  * @param data {bytes} the whole file
+ * @param opts? {ReadOptions} `scan` false skips the frame walk
  * @return {Track} everything the file says; `path` is `""`
  * @example
  *   def track as mp3.Track init mp3.parse(fs.readBytes("song.mp3"));
  *   io.printf("%s\n", $track.tag.title);
  */
-export func parse(data as bytes) as Track {
-    return parseWith($data, true);
-}
-
-/**
- * Read an MP3 out of a buffer, choosing whether to count every frame.
- *
- * With `scan` false, a file with no VBR header gets an estimated duration
- * (`audio.exact` false); see {@link readAudioWith}.
- *
- * @param data {bytes} the whole file
- * @param scan {bool} whether to walk the frame chain when nothing states its
- *     length
- * @return {Track} everything the file says
- */
-export func parseWith(data as bytes, scan as bool) as Track {
+export func parse(data as bytes, opts? as ReadOptions) as Track {
     def track as Track;
     def range as AudioRange init audioRange($data);
     $track.id3v2 = readId3v2($data);
     $track.id3v1 = readId3v1($data);
-    $track.audio = readAudioWith($data, $range.start, $range.end, $scan);
+    $track.audio = readAudio($data, $range.start, $range.end, $opts);
     $track.tag = mergeTags(tagFromId3v2($track.id3v2), tagFromId3v1($track.id3v1));
     return $track;
+}
+
+/**
+ * {@link parse} with `scan` as a plain argument.
+ *
+ * @deprecated use parse(data, mp3.ReadOptions{scan: false})
+ * @param data {bytes} the whole file
+ * @param scan {bool} whether to walk every frame
+ * @return {Track} everything the file says
+ */
+export func parseWith(data as bytes, scan as bool) as Track {
+    return parse($data, ReadOptions{scan: $scan});
 }
 
 /**
@@ -287,7 +309,8 @@ func trailerBytes(tag as Tag, options as WriteOptions) {
  *
  * Being a rename, it replaces the target rather than writing through it: a
  * target that was a symlink becomes a regular file, and a hard link to it
- * stops sharing.
+ * stops sharing. The result has the permission bits of the target it
+ * replaces.
  *
  * The audio is streamed from the source buffer to the file, so a write holds
  * one copy of the audio in memory, not two.
@@ -310,9 +333,9 @@ export func writeFile(
     def range as AudioRange init audioRange($data);
     def head as bytes init headerBytes($tag, $options);
     def tail as bytes init trailerBytes($tag, $options);
-    def temp as string init tempPath($target);
+    def temp as string init tempFor($target);
     errdefer removeQuietly($temp);
-    streamOut($temp, $head, $data, $range, $tail);
+    streamOut($temp, $target, $head, $data, $range, $tail);
     fs.rename($temp, $target);
 }
 
@@ -321,14 +344,24 @@ export func writeFile(
  *
  * Split out so the handle's `defer fs.close` runs before the caller renames.
  *
+ * Takes the permission bits of an existing target once the content is
+ * complete; until then the temporary file is its owner's alone.
+ *
  * @param temp {string} the file to create
+ * @param target {string} the file it will replace
  * @param head {bytes} the ID3v2 tag, or no bytes
  * @param data {bytes} the source file
  * @param range {AudioRange} which bytes of it are audio
  * @param tail {bytes} the ID3v1 tag, or no bytes
  * @throws {Error} when the file cannot be written
  */
-func streamOut(temp as string, head as bytes, data as bytes, range as AudioRange, tail as bytes) {
+func streamOut(
+    temp as string,
+    target as string,
+    head as bytes,
+    data as bytes,
+    range as AudioRange,
+    tail as bytes) {
     def handle as fs.File init fs.open($temp, "write");
     defer fs.close($handle);
     if (len($head) > 0) {
@@ -339,6 +372,9 @@ func streamOut(temp as string, head as bytes, data as bytes, range as AudioRange
     }
     if (len($tail) > 0) {
         fs.writeBytes($handle, $tail);
+    }
+    if (fs.exists($target)) {
+        fs.chmod($temp, fs.stat($target).mode & 0o777);
     }
 }
 

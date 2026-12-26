@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the id3v2 topic.
 # Spliced into mp3_test.j via include - run with:
@@ -428,10 +428,12 @@ func testACompressedFrameClaimingAnAbsurdSizeIsLeftAlone() {
     def body as bytes init textBody(TEXT_LATIN1, "x");
     def packed as bytes init compress.pack("zlib", $body);
     # the claim is what is capped, so nothing is allocated to find out
-    testing.assertEqual(inflateFrame($packed, MAX_DECOMPRESSED + 1), $packed);
-    testing.assertEqual(inflateFrame($packed, len($body)), $body);
+    testing.assertEqual(inflateFrame($packed, MAX_DECOMPRESSED + 1, MAX_DECOMPRESSED), $packed);
+    testing.assertEqual(inflateFrame($packed, len($body), MAX_DECOMPRESSED), $body);
     # what is not zlib at all comes back untouched rather than throwing
-    testing.assertEqual(inflateFrame(binary.make(8, 0x41), 8), binary.make(8, 0x41));
+    testing.assertEqual(
+        inflateFrame(binary.make(8, 0x41), 8, MAX_DECOMPRESSED),
+        binary.make(8, 0x41));
 }
 
 func testAnEncryptedFrameIsDropped() {
@@ -516,8 +518,8 @@ func testACompressedFrameThatStatesNoLengthIsLeftAlone() {
     # much memory to allocate
     def body as bytes init textBody(TEXT_LATIN1, "x");
     def packed as bytes init compress.pack("zlib", $body);
-    testing.assertEqual(inflateFrame($packed, 0), $packed);
-    testing.assertEqual(inflateFrame($packed, -1), $packed);
+    testing.assertEqual(inflateFrame($packed, 0, MAX_DECOMPRESSED), $packed);
+    testing.assertEqual(inflateFrame($packed, -1, MAX_DECOMPRESSED), $packed);
 }
 
 func testACompressedV24FrameWithNoLengthIsLeftCompressed() {
@@ -602,4 +604,36 @@ func renderForVersionOne() {
 
 func renderForVersionNine() {
     renderId3v2([], 9, 0);
+}
+
+func testAFrameStopsExpandingAtTheTagsBudget() {
+    def body as bytes init textBody(TEXT_LATIN1, strings.replicate("ab", 200));
+    def packed as bytes init compress.pack("zlib", $body);
+    testing.assertEqual(inflateFrame($packed, len($body), len($body)), $body);
+    testing.assertEqual(inflateFrame($packed, len($body), len($body) - 1), $packed);
+    # the stated length is a claim: a frame that expands further stays packed
+    testing.assertEqual(inflateFrame($packed, 10, 100), $packed);
+}
+
+func testCompressedFramesShareOneBudget() {
+    # five frames of 16 MiB each, from some 16 KB apiece
+    def packed as bytes init compress.pack("zlib", binary.make(MAX_DECOMPRESSED, 0));
+    def parts as list of bytes init [];
+    for (def i in 0..5) {
+        $parts[] = latin1Bytes("TXXX");
+        $parts[] = beUint32Bytes(len($packed) + 4);
+        $parts[] = bytesOf([0x00, V3_FRAME_COMPRESSED]);
+        $parts[] = beUint32Bytes(MAX_DECOMPRESSED);
+        $parts[] = $packed;
+    }
+    def body as bytes init binary.join($parts);
+    def head as list of bytes init [];
+    $head[] = latin1Bytes("ID3");
+    $head[] = bytesOf([3, 0, 0]);
+    $head[] = syncsafe32Bytes(len($body));
+    $head[] = $body;
+    def tag as Id3v2 init readId3v2(binary.join($head));
+    testing.assertEqual(len($tag.frames), 5);
+    testing.assertEqual(len($tag.frames[3].data), MAX_DECOMPRESSED);
+    testing.assertEqual($tag.frames[4].data, $packed);
 }

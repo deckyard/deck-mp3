@@ -72,7 +72,8 @@ The write is atomic. The result is built in a temporary file beside the
 target, named with a random v4 UUID so nothing can create it in advance, and
 renamed over the target; on failure the temporary file is removed. Because
 it is a rename, the target is replaced, not written through: a symlink
-becomes a regular file and a hard link stops sharing. The audio is streamed
+becomes a regular file and a hard link stops sharing. The permission bits of
+an existing target are kept. The audio is streamed
 from the source buffer to the file, so a write holds one copy of the audio
 in memory, not two.
 
@@ -97,5 +98,5 @@ mp3.describe($track);
 # Maike Vandervaart - Ich war müde leer nicht mehr da  4:18  160 kbit/s VBR  44100 Hz  stereo
 ```
 
-On a large library, `parseWith($data, false)` skips the frame walk; see
+On a large library, `mp3.parse($data, mp3.ReadOptions{scan: false})` skips the frame walk; see
 [The audio stream](audio.md#duration).

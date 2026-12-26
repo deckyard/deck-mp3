@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - the ID3v1 numeric genre table.
 # Spliced into mp3.j via include - not a standalone module.
@@ -269,8 +269,9 @@ export func genreNumber(name as string) as int {
  * (`Rock`), a bare number (`17`), an ID3v2.3 numeric reference
  * (`(17)`), and a reference with a refinement after it (`(17)Hard Rock`).
  * The two ID3v2.3 escapes `(RX)` and `(CR)` mean Remix and Cover. Text after
- * `(n)` wins over the number. Input is trimmed; text that resolves to nothing
- * is returned trimmed.
+ * `(n)` wins over the number; of several references (`(51)(39)`) the first the
+ * table knows wins, and a doubled `((` after one stands for `(`. Input is
+ * trimmed; text that resolves to nothing is returned trimmed.
  *
  * @param raw {string} the frame text as stored
  * @return {string} the resolved name, or the trimmed `raw`
@@ -284,19 +285,31 @@ export func resolveGenre(raw as string) as string {
     if ($text == "") {
         return "";
     }
-    if (strings.startsWith($text, "(")) {
-        def close as int init strings.indexOf($text, ")");
-        if ($close > 0) {
-            def inner as string init $text[1..$close];
-            def rest as string init strings.trim($text[$close + 1..]);
-            def resolved as string init refinementName($inner);
-            if ($rest != "") {
-                return $rest;
-            }
-            if ($resolved != "") {
-                return $resolved;
-            }
+    def named as string init "";
+    def rest as string init $text;
+    while (strings.startsWith($rest, "(") and not strings.startsWith($rest, "((")) {
+        def close as int init strings.indexOf($rest, ")");
+        if ($close < 0) {
+            break;
         }
+        def inner as string init $rest[1..$close];
+        def resolved as string init refinementName($inner);
+        if ($resolved == "" and not isAllDigits($inner)) {
+            break;
+        }
+        if ($named == "") {
+            $named = $resolved;
+        }
+        $rest = strings.trim($rest[$close + 1..]);
+    }
+    if ($rest != "" and $rest != $text) {
+        if (strings.startsWith($rest, "((")) {
+            return $rest[1..];
+        }
+        return $rest;
+    }
+    if ($named != "") {
+        return $named;
     }
     def numeric as int init genreNumber($text);
     if ($numeric >= 0) {

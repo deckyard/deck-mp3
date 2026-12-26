@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - the version-independent view of a tag, and the mapping under it.
 # Spliced into mp3.j via include - not a standalone module.
@@ -854,15 +854,16 @@ export func textFrame(id as string, value as string, major as int) as Id3v2Frame
  */
 func userTextFrame(description as string, value as string, major as int) {
     def label as string init withoutNuls($description);
+    def text as string init withoutNuls($value);
     def pair as list of string init [];
     $pair[] = $label;
-    $pair[] = $value;
+    $pair[] = $text;
     def enc as int init pickEncodingAll($pair, $major);
     def parts as list of bytes init [];
     $parts[] = binary.make(1, $enc);
     $parts[] = encodeText($label, $enc);
     $parts[] = terminatorBytes($enc);
-    $parts[] = encodeText($value, $enc);
+    $parts[] = encodeText($text, $enc);
     return Id3v2Frame{id: versionFrameId("TXXX", $major), flags: 0, data: binary.join($parts)};
 }
 
@@ -876,16 +877,17 @@ func userTextFrame(description as string, value as string, major as int) {
  */
 func commentFrame(id as string, c as Comment, major as int) {
     def label as string init withoutNuls($c.description);
+    def text as string init withoutNuls($c.text);
     def texts as list of string init [];
     $texts[] = $label;
-    $texts[] = $c.text;
+    $texts[] = $text;
     def enc as int init pickEncodingAll($texts, $major);
     def parts as list of bytes init [];
     $parts[] = binary.make(1, $enc);
     $parts[] = latin1Bytes(languageCode($c.language));
     $parts[] = encodeText($label, $enc);
     $parts[] = terminatorBytes($enc);
-    $parts[] = encodeText($c.text, $enc);
+    $parts[] = encodeText($text, $enc);
     return Id3v2Frame{id: versionFrameId($id, $major), flags: 0, data: binary.join($parts)};
 }
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - the ID3v2 container: header, frames, unsynchronisation.
 # Spliced into mp3.j via include - not a standalone module.
@@ -50,6 +50,15 @@ def const V4_FRAME_LENGTH as int init 0x01;
  * kept compressed.
  */
 def const MAX_DECOMPRESSED as int init 16777216;
+
+/**
+ * How many bytes decompression may add to one tag.
+ *
+ * Every compressed frame may reach {@link MAX_DECOMPRESSED} from a few
+ * kilobytes, so their number needs a bound too. Frames past it are kept
+ * compressed.
+ */
+def const MAX_DECOMPRESSED_TOTAL as int init 67108864;
 
 /**
  * One ID3v2 frame, as stored.
@@ -223,6 +232,7 @@ func readFrames(body as bytes, start as int, major as int, unsync as bool) {
     def headerLength as int init frameHeaderLength($major);
     def size as int init len($body);
     def at as int init $start;
+    def budget as int init MAX_DECOMPRESSED_TOTAL;
 
     while ($at + $headerLength <= $size) {
         if ($body[$at] == 0) {
@@ -245,7 +255,10 @@ func readFrames(body as bytes, start as int, major as int, unsync as bool) {
         if ($major == 4 and ($unsync or ($flags & V4_FRAME_UNSYNC) != 0)) {
             $raw = deunsynchronise($raw);
         }
-        def payload as FramePayload init stripFrameExtras($raw, $major, $flags);
+        def payload as FramePayload init stripFrameExtras($raw, $major, $flags, $budget);
+        if (len($payload.data) > len($raw)) {
+            $budget = $budget - len($payload.data);
+        }
         if (not $payload.encrypted) {
             $frames[] = Id3v2Frame{id: $id, flags: $flags, data: $payload.data};
         }
@@ -400,9 +413,10 @@ func isFrameId(id as string) {
  * @param raw {bytes} the frame body as stored
  * @param major {int} the ID3v2 major version
  * @param flags {int} the frame's two flag bytes
+ * @param budget {int} how many bytes the frame may expand to at most
  * @return {FramePayload} the body, and what is still wrapped around it
  */
-func stripFrameExtras(raw as bytes, major as int, flags as int) {
+func stripFrameExtras(raw as bytes, major as int, flags as int, budget as int) {
     def format as int init $flags & 0xff;
     if ($major == 2 or $format == 0) {
         return FramePayload{data: $raw, compressed: false, encrypted: false};
@@ -455,7 +469,11 @@ func stripFrameExtras(raw as bytes, major as int, flags as int) {
     if ($encrypted or not $compressed) {
         return FramePayload{data: $body, compressed: $compressed, encrypted: $encrypted};
     }
-    return FramePayload{data: inflateFrame($body, $declared), compressed: false, encrypted: false};
+    return FramePayload{
+        data: inflateFrame($body, $declared, $budget),
+        compressed: false,
+        encrypted: false
+    };
 }
 
 /**
@@ -466,27 +484,29 @@ func stripFrameExtras(raw as bytes, major as int, flags as int) {
  * compressed frame that states nothing is malformed - ID3v2.3 puts the
  * decompressed size in front of the body and ID3v2.4 requires the data
  * length indicator alongside compression - and expanding one anyway would
- * let a crafted kilobyte decide how many gigabytes to allocate. The check
- * is repeated on the result, because the stated length is the file's claim
- * and not a fact.
+ * let a crafted kilobyte decide how many gigabytes to allocate. The cap is
+ * enforced while expanding as well, because the stated length is the file's
+ * claim and not a fact.
  *
  * A body that fails any of that comes back untouched rather than throwing:
  * an unreadable frame is not worth refusing the whole tag over.
  *
  * @param body {bytes} the compressed body
  * @param declared {int} the decompressed length the frame states, or `0`
+ * @param budget {int} what the tag may still expand to, see
+ *     {@link MAX_DECOMPRESSED_TOTAL}
  * @return {bytes} the expanded body, or `body` when it could not be expanded
  */
-func inflateFrame(body as bytes, declared as int) {
-    if ($declared <= 0 or $declared > MAX_DECOMPRESSED) {
+func inflateFrame(body as bytes, declared as int, budget as int) {
+    def cap as int init MAX_DECOMPRESSED;
+    if ($budget < $cap) {
+        $cap = $budget;
+    }
+    if ($declared <= 0 or $declared > $cap) {
         return $body;
     }
     try {
-        def out as bytes init compress.unpack("zlib", $body);
-        if (len($out) > MAX_DECOMPRESSED) {
-            return $body;
-        }
-        return $out;
+        return compress.unpack("zlib", $body, compress.UnpackOptions{maxBytes: $cap});
     } catch (e) {
         return $body;
     }

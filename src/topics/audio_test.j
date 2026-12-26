@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the audio topic.
 # Spliced into mp3_test.j via include - run with:
@@ -80,7 +80,7 @@ func testReadAudioHonoursTheRangeItIsGiven() {
 
 func testWithoutScanningTheDurationIsAnEstimate() {
     def data as bytes init silentStream(10);
-    def info as AudioInfo init readAudioWith($data, 0, len($data), false);
+    def info as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
     testing.assertTrue($info.present);
     testing.assertEqual($info.frames, 0);
     testing.assertFalse($info.exact);
@@ -104,7 +104,7 @@ func testAVaryingBitrateIsDetectedByTheScan() {
 
 func testAXingHeaderMakesTheAnswerExactWithoutScanning() {
     def data as bytes init xingStream("Xing", 1000, 417000, 2);
-    def info as AudioInfo init readAudioWith($data, 0, len($data), false);
+    def info as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
     testing.assertEqual($info.vbrHeader.kind, "Xing");
     testing.assertEqual($info.vbrHeader.frames, 1000);
     testing.assertEqual($info.vbrHeader.streamBytes, 417000);
@@ -141,7 +141,7 @@ func testAVbriHeaderIsReadAtItsFixedOffset() {
     $parts[] = binary.make(417 - len($written), 0);
     def data as bytes init binary.join($parts);
 
-    def info as AudioInfo init readAudioWith($data, 0, len($data), false);
+    def info as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
     testing.assertEqual($info.vbrHeader.kind, "VBRI");
     testing.assertEqual($info.vbrHeader.frames, 10);
     testing.assertEqual($info.vbrHeader.streamBytes, 4170);
@@ -299,4 +299,38 @@ func testFormatDuration() {
     testing.assertEqual(formatDuration(214000), "3:34");
     testing.assertEqual(formatDuration(3600000), "1:00:00");
     testing.assertEqual(formatDuration(3754000), "1:02:34");
+}
+
+func testDamageInTheMiddleDoesNotEndTheCount() {
+    def data as bytes init binary.join([silentStream(5), binary.make(100, 0x41), silentStream(7)]);
+    def info as AudioInfo init readAudio($data, 0, len($data));
+    testing.assertEqual($info.frames, 12);
+    testing.assertEqual($info.durationMs, silentStreamMs(12));
+    testing.assertFalse($info.vbr);
+    # a frame whose bitrate field was hit costs that frame only
+    def bent as bytes init silentStream(12);
+    $bent[417 * 4 + 2] = 0xf0;
+    testing.assertEqual(readAudio($bent, 0, len($bent)).frames, 11);
+}
+
+func testATrailingBlockIsNotCountedAsFrames() {
+    # a lone legal header inside a trailing tag is not the stream going on
+    def data as bytes init binary.join([
+        silentStream(5),
+        binary.make(50, 0x41),
+        frameHeaderBytes(0xa0, 0x00),
+        binary.make(50, 0x41)
+    ]);
+    def info as AudioInfo init readAudio($data, 0, len($data));
+    testing.assertEqual($info.frames, 5);
+    testing.assertFalse($info.vbr);
+}
+
+func testDeprecatedScanArgumentsMatchReadOptions() {
+    def data as bytes init silentStream(4);
+    def quick as ReadOptions init ReadOptions{scan: false};
+    testing.assertEqual(
+        readAudioWith($data, 0, len($data), false), # lint-disable: L301
+        readAudio($data, 0, len($data), $quick));
+    testing.assertEqual(parseWith($data, false), parse($data, $quick)); # lint-disable: L301
 }

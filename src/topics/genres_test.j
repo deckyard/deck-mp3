@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the genres topic.
 # Spliced into mp3_test.j via include - run with:
@@ -105,4 +105,13 @@ func testRefinementName() {
     testing.assertEqual(refinementName("CR"), "Cover");
     testing.assertEqual(refinementName("abc"), "");
     testing.assertEqual(refinementName("999"), "");
+}
+
+func testResolveGenreWithSeveralReferences() {
+    testing.assertEqual(resolveGenre("(51)(39)"), genreName(51));
+    testing.assertEqual(resolveGenre("(999)(17)"), "Rock");
+    testing.assertEqual(resolveGenre("(51)(39)Goa"), "Goa");
+    testing.assertEqual(resolveGenre("(55)((I think...)"), "(I think...)");
+    testing.assertEqual(resolveGenre("(17)(Live)"), "(Live)");
+    testing.assertEqual(resolveGenre("(Live)"), "(Live)");
 }

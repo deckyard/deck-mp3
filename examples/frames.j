@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * frames example - the ID3v2 container under the unified tag.
@@ -18,14 +18,14 @@ use strings;
 
 import "../src/mp3.j" as mp3;
 
-func silence(frames as int) {
+func silence(framesArg as int) {
     def head as bytes;
     $head[] = 0xff;
     $head[] = 0xfb;
     $head[] = 0x90;
     $head[] = 0x00;
     def parts as list of bytes init [];
-    for (def i as int init 0; $i < $frames; $i = $i + 1) {
+    for (def i as int init 0; $i < $framesArg; $i = $i + 1) {
         $parts[] = $head;
         $parts[] = binary.make(413, 0);
     }

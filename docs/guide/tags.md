@@ -116,6 +116,7 @@ mp3.resolveGenre("Rock");         # "Rock"
 mp3.resolveGenre("17");           # "Rock"
 mp3.resolveGenre("(17)");         # "Rock"
 mp3.resolveGenre("(17)Surf");     # "Surf"
+mp3.resolveGenre("(17)(20)");     # "Rock", the first reference
 mp3.resolveGenre("Chiptune");     # "Chiptune"
 ```
 
@@ -147,7 +148,7 @@ def merged as mp3.Tag init mp3.mergeTags(mp3.tagFromId3v2($id3), mp3.tagFromId3v
 Each frame is written in the narrowest encoding that holds its text:
 ISO-8859-1 when every character fits, otherwise UTF-8 on ID3v2.4 and UTF-16
 with a byte-order mark on ID3v2.3 and 2.2. NUL characters are removed from
-text-frame values and from descriptions before writing.
+text values, comments and descriptions before writing.
 
 Reading accepts all four encodings. UTF-8 text that does not decode falls
 back to ISO-8859-1, an unpaired UTF-16 surrogate becomes U+FFFD, and an

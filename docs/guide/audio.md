@@ -42,7 +42,7 @@ The audio need not start right after the ID3v2 tag, and some files have no
 tag. The scanner searches for the sync byte and accepts a candidate only
 when the frame after it also starts with a legal header, which rejects `ff ex`
 byte pairs inside audio data or embedded artwork. A frame that runs past the
-end of the buffer still counts, so a truncated file is found.
+end of the audio still counts, so a truncated file is found.
 
 ```jennifer
 $info.offset;   # where the first frame starts
@@ -55,7 +55,7 @@ $info.length;   # bytes from there to end
 
 1. a Xing, Info or VBRI header that states a frame count: exact;
 2. otherwise, with scanning on (the default), a walk over every frame:
-   exact;
+   exact. Bytes in the middle that are not frames are stepped over;
 3. otherwise, the stream length divided by the first frame's bitrate: an
    estimate.
 
@@ -72,11 +72,11 @@ mp3.formatDuration($info.durationMs);   # "3:34"
 `formatDuration` gives `m:ss`, or `h:mm:ss` from one hour; seconds are
 truncated and a negative value prints as `0:00`.
 
-`readAudioWith(data, start, end, false)` and `parseWith(data, false)` skip
-the frame walk:
+`ReadOptions{scan: false}`, the last argument of `readAudio` and `parse`,
+skips the frame walk:
 
 ```jennifer
-def quick as mp3.AudioInfo init mp3.readAudioWith($data, 0, len($data), false);
+def quick as mp3.AudioInfo init mp3.readAudio($data, 0, len($data), mp3.ReadOptions{scan: false});
 $quick.exact;   # false unless a VBR header states the frame count
 ```
 

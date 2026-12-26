@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * fuzz - throw malformed input at every reader and assert it holds.
@@ -219,7 +219,7 @@ func check(label as string, data as bytes) {
     $inputs = $inputs + 1;
     try {
         def track as mp3.Track init mp3.parse($data);
-        def quick as mp3.Track init mp3.parseWith($data, false);
+        def quick as mp3.Track init mp3.parse($data, mp3.ReadOptions{scan: false});
         if ($quick.tag.title != $track.tag.title) {
             note($label, "scanning the frames changed the tag");
         }

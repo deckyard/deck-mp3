@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - M3U and M3U8 playlists.
 # Spliced into mp3.j via include - not a standalone module.
@@ -176,8 +176,7 @@ func entryTitle(track as Track) {
  * Reads plain and extended M3U. An `#EXTINF` with attributes before its comma
  * (the IPTV form) keeps its leading duration and drops the attributes.
  * Unknown `#` lines and blank lines are skipped, a leading BOM is dropped, and
- * nothing in the text raises an error. Appends with {@link addEntry}, so the
- * cost is quadratic in the number of entries.
+ * nothing in the text raises an error.
  *
  * @param text {string} the playlist
  * @return {Playlist} the entries, in order
@@ -187,6 +186,7 @@ func entryTitle(track as Track) {
  */
 export func parsePlaylist(text as string) as Playlist {
     def playlist as Playlist init Playlist{title: "", extended: false, entries: []};
+    def entries as list of PlaylistEntry init [];
     def pending as PlaylistEntry init playlistEntry("", "", DURATION_UNKNOWN);
     def group as string init "";
     def lines as list of string init strings.split(stripBom($text), "\n");
@@ -225,9 +225,10 @@ export func parsePlaylist(text as string) as Playlist {
         }
         $pending.path = $line;
         $pending.group = $group;
-        $playlist = addEntry($playlist, $pending);
+        $entries[] = $pending;
         $pending = playlistEntry("", "", DURATION_UNKNOWN);
     }
+    $playlist.entries = $entries;
     return $playlist;
 }
 
@@ -298,8 +299,13 @@ func stripBom(text as string) {
  * changes to a non-empty value. `album` and `artist` are not written. A plain
  * playlist is paths only. Lines end in `\n`.
  *
+ * Titles often come from tags, so a line break in a title or group is written
+ * as a space. A relative path that starts with `#` is written with `./` in
+ * front, because the line would read as a comment.
+ *
  * @param playlist {Playlist} the playlist to render
  * @return {string} the playlist text, ending in a newline; `""` when empty
+ * @throws {Error} kind "mp3" when a path holds a line break
  * @example
  *   fs.writeString("set.m3u8", mp3.buildPlaylist($pl));
  */
@@ -308,7 +314,7 @@ export func buildPlaylist(playlist as Playlist) as string {
     if ($playlist.extended) {
         $lines[] = EXTM3U;
         if ($playlist.title != "") {
-            $lines[] = "#PLAYLIST:" + $playlist.title;
+            $lines[] = "#PLAYLIST:" + oneLine($playlist.title);
         }
     }
     # The group line is written inline rather than through a helper: threading
@@ -317,20 +323,48 @@ export func buildPlaylist(playlist as Playlist) as string {
     def group as string init "";
     for (def e in $playlist.entries) {
         if (not $playlist.extended) {
-            $lines[] = $e.path;
+            $lines[] = pathLine($e.path);
             continue;
         }
         if ($e.group != $group and $e.group != "") {
-            $lines[] = "#EXTGRP:" + $e.group;
+            $lines[] = "#EXTGRP:" + oneLine($e.group);
         }
         $group = $e.group;
-        $lines[] = "#EXTINF:" + convert.toString($e.duration) + "," + $e.title;
-        $lines[] = $e.path;
+        $lines[] = "#EXTINF:" + convert.toString($e.duration) + "," + oneLine($e.title);
+        $lines[] = pathLine($e.path);
     }
     if (len($lines) == 0) {
         return "";
     }
     return strings.join($lines, "\n") + "\n";
+}
+
+/**
+ * Text for the rest of a playlist line, its line breaks turned into spaces.
+ *
+ * @param text {string} a title or group name
+ * @return {string} the text on one line
+ */
+func oneLine(text as string) {
+    def joined as string init strings.replace($text, "\r\n", " ");
+    return strings.replace(strings.replace($joined, "\n", " "), "\r", " ");
+}
+
+/**
+ * The line that names a file.
+ *
+ * @param entryPath {string} the entry's path
+ * @return {string} the path, with `./` in front when it starts with `#`
+ * @throws {Error} kind "mp3" when the path holds a line break
+ */
+func pathLine(entryPath as string) {
+    if (strings.contains($entryPath, "\n") or strings.contains($entryPath, "\r")) {
+        fail("a playlist path cannot hold a line break");
+    }
+    if (strings.startsWith($entryPath, "#")) {
+        return "./" + $entryPath;
+    }
+    return $entryPath;
 }
 
 /**
@@ -430,7 +464,8 @@ export func openPlaylist(playlistPath as string) as Playlist {
  *
  * @param playlist {Playlist} the playlist to write
  * @param playlistPath {string} where to write it
- * @throws {Error} kind "runtime" from `fs` when the file cannot be written
+ * @throws {Error} kind "mp3" when a path holds a line break; kind "runtime"
+ *     from `fs` when the file cannot be written
  * @example
  *   mp3.savePlaylist($pl, "/music/set.m3u8");
  */

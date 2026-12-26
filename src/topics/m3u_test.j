@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # mp3 - white-box tests for the m3u topic.
 # Spliced into mp3_test.j via include - run with:
@@ -137,7 +137,8 @@ func testGroupsCarryForwardAndAreWrittenOnceEach() {
 }
 
 func testAlbumAndArtistLinesAttachToTheNextEntryOnly() {
-    def text as string init "#EXTM3U\n#EXTALB:Ich war müde leer nicht mehr da\n#EXTART:Vandervaart\n#EXTINF:5,A\none.mp3\ntwo.mp3\n";
+    def text as string init "#EXTM3U\n#EXTALB:Ich war müde leer nicht mehr da\n" +
+        "#EXTART:Vandervaart\n#EXTINF:5,A\none.mp3\ntwo.mp3\n";
     def pl as Playlist init parsePlaylist($text);
     testing.assertEqual($pl.entries[0].album, "Ich war müde leer nicht mehr da");
     testing.assertEqual($pl.entries[0].artist, "Vandervaart");
@@ -335,4 +336,40 @@ func testAnAbsurdlyLongDurationDoesNotOverflow() {
     def pl as Playlist init parsePlaylist("#EXTINF:99999999999999999999,x\none.mp3\n");
     testing.assertEqual($pl.entries[0].duration, LEADING_INT_MAX);
     testing.assertEqual(playlistDuration($pl), LEADING_INT_MAX);
+}
+
+func testALineBreakInATitleAddsNoEntry() {
+    def pl as Playlist init newPlaylist();
+    $pl.title = "Set\n/etc/hosts";
+    def e as PlaylistEntry init playlistEntry("a.mp3", "x\r\n/etc/passwd\ny", 3);
+    $e.group = "g\nh";
+    def back as Playlist init parsePlaylist(buildPlaylist(addEntry($pl, $e)));
+    testing.assertEqual(len($back.entries), 1);
+    testing.assertEqual($back.title, "Set /etc/hosts");
+    testing.assertEqual($back.entries[0].title, "x /etc/passwd y");
+    testing.assertEqual($back.entries[0].group, "g h");
+}
+
+func breakInPath() {
+    def text as string init buildPlaylist(addEntry(
+        newPlaylist(),
+        playlistEntry("a\nb.mp3", "", 3)));
+    testing.assertEqual($text, "");
+}
+
+func testALineBreakInAPathIsRefused() {
+    testing.assertThrows("breakInPath", ERROR_KIND);
+}
+
+func testAPathThatStartsWithAHashSurvives() {
+    def e as PlaylistEntry init playlistEntry("#1 Hit.mp3", "", 3);
+    def back as Playlist init parsePlaylist(buildPlaylist(addEntry(newPlaylist(), $e)));
+    testing.assertEqual(len($back.entries), 1);
+    testing.assertEqual($back.entries[0].path, "./#1 Hit.mp3");
+}
+
+func testParseScalesWithTheNumberOfEntries() {
+    # quadratic took 85 s for these
+    def pl as Playlist init parsePlaylist(strings.replicate("a.mp3\n", 20000));
+    testing.assertEqual(len($pl.entries), 20000);
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S jennifer run
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * audio example - what the MPEG stream itself says.
@@ -83,7 +83,7 @@ describeStream("variable bitrate, counted frame by frame", binary.join($vbrParts
 # -- the same bytes, without the frame walk ----------------------------------
 
 def vbr as bytes init binary.join($vbrParts);
-def estimate as mp3.AudioInfo init mp3.readAudioWith($vbr, 0, len($vbr), false);
+def estimate as mp3.AudioInfo init mp3.readAudio($vbr, 0, len($vbr), mp3.ReadOptions{scan: false});
 def counted as mp3.AudioInfo init mp3.readAudio($vbr, 0, len($vbr));
 io.printf(
     "without scanning: %s (exact: %t)\n",
