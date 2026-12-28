@@ -19,6 +19,7 @@
 - [ID3v2 frames](reference/id3-frames.md)
 - [The MPEG frame header](reference/mpeg.md)
 - [Cheatsheet](reference/cheatsheet.md)
+- [Examples](reference/examples.md)
 - [Design](design.md)
 
 # Internal
