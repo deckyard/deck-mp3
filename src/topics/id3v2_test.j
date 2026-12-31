@@ -637,3 +637,14 @@ func testCompressedFramesShareOneBudget() {
     testing.assertEqual(len($tag.frames[3].data), MAX_DECOMPRESSED);
     testing.assertEqual($tag.frames[4].data, $packed);
 }
+
+func testTheNumberOfFramesIsBounded() {
+    def one as bytes init binary.join([latin1Bytes("PRIV"), binary.make(6, 0)]);
+    def parts as list of bytes init [];
+    for (def i in 0..MAX_FRAMES + 10) {
+        $parts[] = $one;
+    }
+    def body as bytes init binary.join($parts);
+    testing.assertEqual(len(readFrames($body, 0, 3, false)), MAX_FRAMES);
+    testing.assertEqual(len(readFrames($body[..30], 0, 3, false)), 3);
+}

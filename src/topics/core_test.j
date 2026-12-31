@@ -165,3 +165,20 @@ func testLeadingIntSaturatesRatherThanOverflowing() {
     # trailing non-digit does not change the answer
     testing.assertEqual(leadingInt("99999999999999999999x"), LEADING_INT_MAX);
 }
+
+func testRunEnd() {
+    testing.assertEqual(runEnd(bytesOf([1, 1, 2]), 0, 1), 2);
+    testing.assertEqual(runEnd(bytesOf([1, 1, 2]), 2, 1), 2);
+    testing.assertEqual(runEnd(bytesOf([1, 1]), 0, 1), 2);
+    testing.assertEqual(runEnd(bytesOf([1]), 1, 1), 1);
+    for (def n in [15, 16, 17, 4111, 4112, 4113, 9999]) {
+        def data as bytes init binary.join([
+            binary.make(3, 7),
+            binary.make($n, 0),
+            binary.make(1, 7),
+            binary.make(9000, 0)
+        ]);
+        testing.assertEqual(runEnd($data, 3, 0), 3 + $n);
+        testing.assertEqual(runEnd($data, 4 + $n, 0), len($data));
+    }
+}

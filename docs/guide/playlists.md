@@ -63,6 +63,10 @@ the track has no audio.
 
 With `extended` false, `buildPlaylist` writes paths only.
 
+Every entry needs a path: `buildPlaylist` throws for a blank one, such as
+`entryFromTrack` gives for a track parsed from a buffer. Blanks at the ends
+of a path are written, but `parsePlaylist` trims every line.
+
 ## Long playlists
 
 `addEntry` copies the entry list, so calling it once per track is quadratic:

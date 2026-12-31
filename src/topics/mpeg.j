@@ -479,6 +479,31 @@ func sideInfoSize(header as FrameHeader) {
 }
 
 /**
+ * How much searching for frames one stream is worth.
+ *
+ * Every `ff` byte that turns out not to start a header costs one,
+ * and every header whose frame leads nowhere {@link SYNC_CHAIN_COST}. A
+ * stream normally starts within a few kilobytes of its tag; this lets the
+ * search pass tens of megabytes of artwork or damage, and ends it on a file
+ * made of false starts, which would hold the reader for minutes.
+ */
+def const SYNC_BUDGET as int init 200000;
+
+/** What a header that leads nowhere costs of {@link SYNC_BUDGET}. */
+def const SYNC_CHAIN_COST as int init 10;
+
+/**
+ * Where a search for a frame header ended.
+ *
+ * @field at {int} the offset of the header, or `-1` when none was found
+ * @field budget {int} what is left of the budget; `0` when the search gave up
+ */
+def struct SyncSearch {
+    at as int,
+    budget as int
+};
+
+/**
  * Find the next byte that could start a frame header.
  *
  * Scans for the sync byte with `binary.indexOf`, which runs the search in Go,
@@ -489,11 +514,14 @@ func sideInfoSize(header as FrameHeader) {
  * @param data {bytes} the buffer to search
  * @param from {int} where to start looking
  * @param limit {int} one past the last offset a header may start at
- * @return {int} the offset of the header, or `-1` when there is none
+ * @param budget {int} how many false starts to look at, see
+ *     {@link SYNC_BUDGET}
+ * @return {SyncSearch} the offset of the header and the budget left
  */
-func findFrameHeader(data as bytes, from as int, limit as int) {
+func findFrameHeader(data as bytes, from as int, limit as int, budget as int) {
     def needle as bytes init binary.make(1, 0xff);
     def size as int init len($data);
+    def left as int init $budget;
     def stop as int init $limit;
     if ($stop > $size) {
         $stop = $size;
@@ -502,17 +530,30 @@ func findFrameHeader(data as bytes, from as int, limit as int) {
     if ($at < 0) {
         $at = 0;
     }
-    while ($at < $stop) {
+    while ($at < $stop and $left > 0) {
         def hit as int init binary.indexOf($data, $needle, $at);
         if ($hit < 0 or $hit >= $stop) {
-            return -1;
+            break;
         }
-        if (isFrameHeaderAt($data, $hit) and chainHolds($data, $hit, $stop, 2)) {
-            return $hit;
+        # The third byte of a header is never ff, so in a run of ff only the
+        # last two can start one.
+        if ($hit + 2 < $size and $data[$hit + 1] == 0xff and $data[$hit + 2] == 0xff) {
+            $at = runEnd($data, $hit, 0xff) - 2;
+            continue;
+        }
+        if (not isFrameHeaderAt($data, $hit)) {
+            $left = $left - 1;
+        } elseif (chainHolds($data, $hit, $stop, 2)) {
+            return SyncSearch{at: $hit, budget: $left};
+        } else {
+            $left = $left - SYNC_CHAIN_COST;
         }
         $at = $hit + 1;
     }
-    return -1;
+    if ($left < 0) {
+        $left = 0;
+    }
+    return SyncSearch{at: -1, budget: $left};
 }
 
 /**

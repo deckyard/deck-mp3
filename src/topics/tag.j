@@ -635,8 +635,11 @@ export func mergeTags(primary as Tag, fallback as Tag) as Tag {
     $out.albumArtist = firstSet($out.albumArtist, $fallback.albumArtist);
     $out.composer = firstSet($out.composer, $fallback.composer);
     $out.genre = firstSet($out.genre, $fallback.genre);
-    $out.year = firstSet($out.year, $fallback.year);
-    $out.date = firstSet($out.date, $fallback.date);
+    # One tag's year is not paired with the date of another year.
+    if ($out.date == "" and ($out.year == "" or yearOf($fallback.date) == $out.year)) {
+        $out.date = $fallback.date;
+    }
+    $out.year = firstSet($out.year, firstSet(yearOf($out.date), $fallback.year));
     $out.publisher = firstSet($out.publisher, $fallback.publisher);
     $out.encodedBy = firstSet($out.encodedBy, $fallback.encodedBy);
     $out.copyright = firstSet($out.copyright, $fallback.copyright);
@@ -686,13 +689,15 @@ func firstSet(preferred as string, fallback as string) {
  * no data are skipped. Text uses the narrowest encoding that holds it:
  * ISO-8859-1, else UTF-8 on ID3v2.4 and UTF-16 on earlier versions.
  *
- * The year goes to `TDRC` on ID3v2.4 (the full `date` when set) and `TYER`
+ * The year goes to `TDRC` on ID3v2.4 (the full `date` when set, else `year`)
+ * and `TYER`
  * on ID3v2.3 and 2.2.
  *
  * @param tag {Tag} the tag to render
  * @param major {int} the ID3v2 major version to write: 2, 3 or 4
  * @return {list of Id3v2Frame} the frames, ready for {@link renderId3v2}
- * @throws {Error} when `major` is not 2, 3 or 4
+ * @throws {Error} when `major` is not 2, 3 or 4, or when `year` and `date`
+ *     state different years
  * @example
  *   def frames as list of Id3v2Frame init mp3.framesFromTag($tag, 4);
  *   def raw as bytes init mp3.renderId3v2($frames, 4, 1024);
@@ -747,6 +752,29 @@ func dateFrameId(major as int) {
 }
 
 /**
+ * The year `year` and `date` state together.
+ *
+ * A tag that was read has both, so an edit of one alone leaves them
+ * contradicting each other, and which one was meant cannot be told.
+ *
+ * @param tag {Tag} the tag being written
+ * @return {string} `year`, or the year of `date` when `year` is empty
+ * @throws {Error} when both state a year and the years differ
+ */
+func agreedYear(tag as Tag) {
+    def dated as string init yearOf($tag.date);
+    if ($tag.year == "") {
+        return $dated;
+    }
+    if ($dated != "" and $dated != $tag.year and $tag.date != $tag.year) {
+        fail(
+            "the tag's year " + $tag.year + " and date " + $tag.date +
+                " disagree; set both, or empty one of them");
+    }
+    return $tag.year;
+}
+
+/**
  * What to write into the date frame.
  *
  * ID3v2.4 takes a full timestamp, so the recorded date is written when there
@@ -755,12 +783,14 @@ func dateFrameId(major as int) {
  * @param tag {Tag} the tag being written
  * @param major {int} the ID3v2 major version
  * @return {string} the text for the date frame, possibly empty
+ * @throws {Error} when `year` and `date` disagree
  */
 func dateText(tag as Tag, major as int) {
-    if ($major >= 4 and $tag.date != "") {
+    def year as string init agreedYear($tag);
+    if ($major >= 4 and $tag.date != "" and ($year == "" or yearOf($tag.date) != "")) {
         return $tag.date;
     }
-    return $tag.year;
+    return $year;
 }
 
 /**
@@ -1005,13 +1035,14 @@ func numberText(number as int) {
 /**
  * Render the version-independent view back to an ID3v1 tag.
  *
- * Keeps title, artist, album, year, {@link commentText}, a track number in
- * 1-255 and the genre number; everything else is dropped. A genre the table
+ * Keeps title, artist, album, year (that of `date` when `year` is empty),
+ * {@link commentText}, a track number in 1-255 and the genre number; everything else is dropped. A genre the table
  * does not know becomes `GENRE_NONE`. Truncation to field widths happens in
  * {@link renderId3v1}.
  *
  * @param tag {Tag} the tag to render
  * @return {Id3v1} the tag, with `present` set
+ * @throws {Error} when `year` and `date` state different years
  * @example
  *   def block as bytes init mp3.renderId3v1(mp3.id3v1FromTag($tag));
  */
@@ -1021,7 +1052,7 @@ export func id3v1FromTag(tag as Tag) as Id3v1 {
     $out.title = $tag.title;
     $out.artist = $tag.artist;
     $out.album = $tag.album;
-    $out.year = $tag.year;
+    $out.year = agreedYear($tag);
     $out.comment = commentText($tag);
     $out.track = 0;
     if ($tag.track > 0 and $tag.track < 256) {

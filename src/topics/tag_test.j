@@ -589,3 +589,58 @@ func testANulInAValueDoesNotCutItShort() {
         testing.assertEqual(commentText($back), "cd");
     }
 }
+
+# Reading sets `year` and `date`, so an edit of one alone contradicts the
+# other. Neither writer drops it silently.
+func testAYearAndADateOfAnotherYearAreRefused() {
+    def tag as Tag;
+    $tag.year = "2003";
+    $tag.date = "2003-05-01";
+    testing.assertEqual(dateText($tag, 4), "2003-05-01");
+    testing.assertEqual(dateText($tag, 3), "2003");
+    def edits as list of Tag init [$tag, $tag];
+    $edits[0].year = "2020";
+    $edits[1].date = "2021-01-01";
+    for (def edited in $edits) {
+        for (def major in [2, 3, 4]) {
+            testing.assertThrowsArgs("framesFromTag", [$edited, $major], ERROR_KIND);
+        }
+        testing.assertThrowsArgs("id3v1FromTag", [$edited], ERROR_KIND);
+    }
+}
+
+func testAYearOrADateAloneIsWritten() {
+    def tag as Tag;
+    $tag.year = "2020";
+    testing.assertEqual(dateText($tag, 4), "2020");
+    testing.assertEqual(dateText($tag, 3), "2020");
+    def dated as Tag;
+    $dated.date = "2021-01-01";
+    testing.assertEqual(dateText($dated, 4), "2021-01-01");
+    testing.assertEqual(dateText($dated, 3), "2021");
+    testing.assertEqual(id3v1FromTag($dated).year, "2021");
+    # what a damaged file states comes back as it was read
+    for (def odd in ["03", "20031", "unknown"]) {
+        def read as Tag;
+        $read.year = $odd;
+        $read.date = $odd;
+        testing.assertEqual(dateText($read, 4), $odd);
+        testing.assertEqual(dateText($read, 3), $odd);
+    }
+    $dated.date = "unknown";
+    testing.assertEqual(dateText($dated, 4), "unknown");
+}
+
+func testMergedTagsAgreeOnTheYear() {
+    def primary as Tag;
+    $primary.year = "2020";
+    def fallback as Tag;
+    $fallback.year = "2003";
+    $fallback.date = "2003-05-01";
+    testing.assertEqual(mergeTags($primary, $fallback).date, "");
+    $fallback.date = "2020-05-01";
+    testing.assertEqual(mergeTags($primary, $fallback).date, "2020-05-01");
+    def dated as Tag;
+    $dated.date = "2021-01-01";
+    testing.assertEqual(mergeTags($dated, $fallback).year, "2021");
+}

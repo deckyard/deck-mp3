@@ -330,3 +330,11 @@ func testWriteFileKeepsThePermissionBits() {
     writeFile($file, $file, emptyTag(), defaultOptions());
     testing.assertEqual(fs.stat($file).mode & 0o777, 0o600);
 }
+
+# A directory that cannot be flushed does not fail a save that is complete.
+func testADirectoryThatCannotBeFlushedIsNoError() {
+    def dir as string init fs.makeTempDir();
+    defer fs.removeAll($dir);
+    syncName(path.join($dir, "a.mp3"));
+    syncName(path.join($dir, "missing", "a.mp3"));
+}

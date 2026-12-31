@@ -232,7 +232,7 @@ func testFindFrameHeaderSkipsLeadingJunk() {
     $parts[] = binary.make(7, 0x00);
     $parts[] = silentStream(3);
     def data as bytes init binary.join($parts);
-    testing.assertEqual(findFrameHeader($data, 0, len($data)), 7);
+    testing.assertEqual(findFrameHeader($data, 0, len($data), SYNC_BUDGET).at, 7);
 }
 
 func testFindFrameHeaderIgnoresAnFfThatLeadsNowhere() {
@@ -243,12 +243,12 @@ func testFindFrameHeaderIgnoresAnFfThatLeadsNowhere() {
     $parts[] = silentStream(2);
     def data as bytes init binary.join($parts);
     # the decoy claims 417 bytes but only 7 follow, so the real stream wins
-    testing.assertEqual(findFrameHeader($data, 0, len($data)), 7);
+    testing.assertEqual(findFrameHeader($data, 0, len($data), SYNC_BUDGET).at, 7);
 }
 
 func testFindFrameHeaderReturnsMinusOneWhenThereIsNone() {
-    testing.assertEqual(findFrameHeader(binary.make(64, 0), 0, 64), -1);
-    testing.assertEqual(findFrameHeader(silentStream(2), 0, 0), -1);
+    testing.assertEqual(findFrameHeader(binary.make(64, 0), 0, 64, SYNC_BUDGET).at, -1);
+    testing.assertEqual(findFrameHeader(silentStream(2), 0, 0, SYNC_BUDGET).at, -1);
 }
 
 func testChainHoldsFollowsTheFrames() {
@@ -275,6 +275,41 @@ func testChannelModeIsUsableAsADeclaredType() {
 
 func testASingleFrameBeforeAnId3v1TagIsAudio() {
     def data as bytes init binary.join([silentFrame(), renderId3v1(emptyId3v1())]);
-    testing.assertEqual(findFrameHeader($data, 0, 417), 0);
+    testing.assertEqual(findFrameHeader($data, 0, 417, SYNC_BUDGET).at, 0);
     testing.assertEqual(parse($data).audio.frames, 1);
+}
+
+# Legal headers whose frames lead nowhere.
+func falseStarts(count as int) {
+    def parts as list of bytes init [];
+    for (def i in 0..$count) {
+        $parts[] = frameHeaderBytes(0x90, 0x00);
+    }
+    $parts[] = binary.make(417, 0x41);
+    return binary.join($parts);
+}
+
+func testARunOfFfIsSteppedOver() {
+    def data as bytes init binary.join([binary.make(100000, 0xff), silentStream(3)]);
+    def search as SyncSearch init findFrameHeader($data, 0, len($data), 10);
+    testing.assertEqual($search.at, 100000);
+    testing.assertTrue($search.budget > 0);
+    # the last ff of a run may start the header
+    def l1 as bytes init binary.join([
+        binary.make(3, 0xff),
+        bytesOf([0xff, 0xff, 0x90, 0x00]),
+        binary.make(4, 0)
+    ]);
+    testing.assertEqual(findFrameHeader($l1, 0, 7, 10).at, 3);
+    testing.assertEqual(findFrameHeader(binary.make(64, 0xff), 0, 64, 100).at, -1);
+}
+
+func testTheSyncSearchHasABudget() {
+    def data as bytes init binary.join([falseStarts(100), silentStream(3)]);
+    def found as SyncSearch init findFrameHeader($data, 0, len($data), SYNC_BUDGET);
+    testing.assertEqual($found.at, 817);
+    testing.assertEqual($found.budget, SYNC_BUDGET - 100 * SYNC_CHAIN_COST);
+    def spent as SyncSearch init findFrameHeader($data, 0, len($data), 500);
+    testing.assertEqual($spent.at, -1);
+    testing.assertEqual($spent.budget, 0);
 }

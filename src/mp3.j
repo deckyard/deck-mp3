@@ -45,6 +45,7 @@ use convert;
 use binary;
 use encoding;
 use maps;
+use regex;
 use io;
 use fs;
 use path;

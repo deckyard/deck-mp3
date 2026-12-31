@@ -227,3 +227,71 @@ func testIsPrintableAscii() {
     testing.assertFalse(isPrintableAscii("a\nb"));
     testing.assertFalse(isPrintableAscii("\u007f"));
 }
+
+# The two readings of UTF-16, the codec's and the lenient one block by block,
+# agree on what is not damaged, wherever a surrogate pair falls on a block.
+func testDamagedUtf16IsReadInBlocks() {
+    def wide as string init convert.fromCodepoint(0x1f600);
+    def bad as string init convert.fromCodepoint(REPLACEMENT);
+    for (def enc in [TEXT_UTF16, TEXT_UTF16BE]) {
+        def lone as bytes init bytesOf([0x00, 0xd8]);
+        def low as bytes init bytesOf([0x00, 0xdc]);
+        if ($enc == TEXT_UTF16BE) {
+            $lone = bytesOf([0xd8, 0x00]);
+            $low = bytesOf([0xdc, 0x00]);
+        }
+        for (def pad in 505..515) {
+            def s as string init strings.replicate("a", $pad) + $wide + "b" + $wide;
+            def good as bytes init encodeText($s, $enc);
+            testing.assertEqual(decodeText($good, $enc), $s);
+            testing.assertEqual(
+                decodeText(binary.join([$good, $lone, $lone, $low, $low]), $enc),
+                $s + $bad + convert.fromCodepoint(0x10000) + $bad);
+            testing.assertEqual(
+                decodeText(binary.join([$good, binary.make(1, 0x41)]), $enc),
+                $s + $bad);
+        }
+    }
+}
+
+# UTF-16 is decoded by the codec, not a unit at a time.
+func testLongUtf16IsReadLikeOtherText() {
+    def cost as list of int;
+    for (def enc in [TEXT_LATIN1, TEXT_UTF16BE]) {
+        def data as bytes init binary.make(1000000, 0x41);
+        def start as time.Time init time.now();
+        testing.assertEqual(len(decodeText($data, $enc)), 1000000 // terminatorSize($enc));
+        $cost[] = time.milliseconds(time.sub(time.now(), $start));
+    }
+    testing.assertTrue($cost[1] < 10 * ($cost[0] + 20));
+}
+
+# A frame of nothing but terminators is one step, and one of empty strings
+# with a byte-order mark each stops at the bound.
+func testManyEmptyValuesAreCheap() {
+    def nuls as bytes init binary.make(2000001, 0);
+    def start as time.Time init time.now();
+    testing.assertEqual(len(splitValues($nuls, TEXT_LATIN1)), 0);
+    testing.assertEqual(splitValues($nuls, TEXT_UTF16), [convert.fromCodepoint(REPLACEMENT)]);
+    testing.assertTrue(time.milliseconds(time.sub(time.now(), $start)) < 2000);
+    def after as bytes init binary.join([
+        $nuls,
+        latin1Bytes("a"),
+        binary.make(9, 0),
+        latin1Bytes("b")
+    ]);
+    testing.assertEqual(splitValues($after, TEXT_LATIN1), ["a", "b"]);
+    def many as list of bytes init [];
+    for (def i in 0..MAX_FRAME_VALUES + 5) {
+        $many[] = bytesOf([0x41, 0x00]);
+    }
+    testing.assertEqual(len(splitValues(binary.join($many), TEXT_LATIN1)), MAX_FRAME_VALUES);
+}
+
+# A NUL pair across two units is not a terminator; the unit after it may be.
+func testATerminatorSitsOnAUnit() {
+    testing.assertEqual(terminatorIndex(bytesOf([0x01, 0x00, 0x00, 0x41, 0, 0]), 0, 2), 4);
+    testing.assertEqual(terminatorIndex(bytesOf([0x01, 0x00, 0x00, 0x00]), 0, 2), 2);
+    testing.assertEqual(terminatorIndex(bytesOf([0x01, 0x00, 0x00]), 0, 2), -1);
+    testing.assertEqual(terminatorIndex(bytesOf([0x09, 0x41, 0x00, 0x00, 0x00]), 1, 2), 3);
+}

@@ -103,7 +103,7 @@ func testAVaryingBitrateIsDetectedByTheScan() {
 }
 
 func testAXingHeaderMakesTheAnswerExactWithoutScanning() {
-    def data as bytes init xingStream("Xing", 1000, 417000, 2);
+    def data as bytes init xingStream("Xing", 1000, 417000, 1000);
     def info as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
     testing.assertEqual($info.vbrHeader.kind, "Xing");
     testing.assertEqual($info.vbrHeader.frames, 1000);
@@ -116,7 +116,7 @@ func testAXingHeaderMakesTheAnswerExactWithoutScanning() {
 }
 
 func testAnInfoHeaderMarksAConstantBitrateStream() {
-    def data as bytes init xingStream("Info", 10, 4170, 2);
+    def data as bytes init xingStream("Info", 10, 4170, 10);
     def info as AudioInfo init readAudio($data, 0, len($data));
     testing.assertEqual($info.vbrHeader.kind, "Info");
     testing.assertFalse($info.vbr);
@@ -139,6 +139,7 @@ func testAVbriHeaderIsReadAtItsFixedOffset() {
     def parts as list of bytes init [];
     $parts[] = $written;
     $parts[] = binary.make(417 - len($written), 0);
+    $parts[] = silentStream(9);
     def data as bytes init binary.join($parts);
 
     def info as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
@@ -215,7 +216,7 @@ func testCountFramesStopsAtTheFirstBreak() {
     $parts[] = binary.make(64, 0x00);
     def data as bytes init binary.join($parts);
     def header as FrameHeader init parseFrameHeader($data, 0);
-    def scan as FrameScan init countFrames($data, $header, len($data));
+    def scan as FrameScan init countFrames($data, $header, len($data), SYNC_BUDGET);
     testing.assertEqual($scan.frames, 2);
     testing.assertEqual($scan.bytes, 834);
     testing.assertFalse($scan.vbr);
@@ -233,7 +234,11 @@ func testCountFramesRebuildsItsTableWhenTheStreamShapeChanges() {
     $parts[] = silentFrame();
     def data as bytes init binary.join($parts);
 
-    def scan as FrameScan init countFrames($data, parseFrameHeader($data, 0), len($data));
+    def scan as FrameScan init countFrames(
+        $data,
+        parseFrameHeader($data, 0),
+        len($data),
+        SYNC_BUDGET);
     testing.assertEqual($scan.frames, 3);
     testing.assertEqual($scan.bytes, 417 + $v2header.frameSize + 417);
 }
@@ -333,4 +338,73 @@ func testDeprecatedScanArgumentsMatchReadOptions() {
         readAudioWith($data, 0, len($data), false), # lint-disable: L301
         readAudio($data, 0, len($data), $quick));
     testing.assertEqual(parseWith($data, false), parse($data, $quick)); # lint-disable: L301
+}
+
+# A header that states more than the file holds (a truncated download, a false
+# count) is not the length of what is there.
+func testAnImplausibleVbrHeaderIsNotTrusted() {
+    for (def data in [
+        xingStream("Xing", 4294967295, 0, 4),
+        xingStream("Xing", 1000, 417000, 4),
+        xingStream("Info", 4, 417000, 4)
+    ]) {
+        def info as AudioInfo init readAudio($data, 0, len($data));
+        testing.assertEqual($info.frames, 4);
+        testing.assertEqual($info.durationMs, silentStreamMs(4));
+        testing.assertTrue($info.exact);
+        testing.assertTrue($info.bitrate > 100000);
+        def quick as AudioInfo init readAudio($data, 0, len($data), ReadOptions{scan: false});
+        testing.assertFalse($quick.exact);
+        testing.assertEqual($quick.frames, 0);
+        testing.assertEqual($quick.durationMs, durationFromBitrate(len($data), 128000));
+    }
+    # The lowest bitrate leaves no slack: the count still fits.
+    def header as FrameHeader init parseFrameHeader(silentFrame(), 0);
+    def smallest as int init frameSizeTable($header)[1];
+    def stated as VbrHeader init emptyVbrHeader();
+    $stated.frames = 50;
+    testing.assertTrue(isPlausible($stated, $header, 50 * $smallest));
+    testing.assertTrue(isPlausible($stated, $header, 50 * $smallest - 1));
+    testing.assertFalse(isPlausible($stated, $header, 48 * $smallest));
+}
+
+# Going back and forth between two shapes builds each size table once.
+func testAlternatingShapesAreCounted() {
+    def pair as bytes init binary.join([
+        silentFrame(),
+        bytesOf([0xff, 0xf3, 0x14, 0x00]),
+        binary.make(20, 0)
+    ]);
+    def parts as list of bytes init [];
+    def plain as list of bytes init [];
+    for (def i in 0..1000) {
+        $parts[] = $pair;
+        $plain[] = binary.join([silentFrame(), silentFrame()]);
+    }
+    def cost as list of int;
+    for (def data in [binary.join($plain), binary.join($parts)]) {
+        def start as time.Time init time.now();
+        def info as AudioInfo init readAudio($data, 0, len($data));
+        $cost[] = time.milliseconds(time.sub(time.now(), $start));
+        testing.assertEqual($info.frames, 2000);
+        testing.assertTrue($info.exact);
+    }
+    testing.assertTrue($cost[1] < 20 * ($cost[0] + 10));
+}
+
+# Damage that spends the search budget ends the count, which is then not exact.
+func testACountThatGivesUpIsNotExact() {
+    def data as bytes init binary.join([
+        silentStream(3),
+        binary.make(1, 0x41),
+        falseStarts(100),
+        silentStream(3)
+    ]);
+    def first as FrameHeader init parseFrameHeader($data, 0);
+    def all as FrameScan init countFrames($data, $first, len($data), SYNC_BUDGET);
+    testing.assertEqual($all.frames, 6);
+    testing.assertTrue($all.complete);
+    def short as FrameScan init countFrames($data, $first, len($data), 50);
+    testing.assertEqual($short.frames, 3);
+    testing.assertFalse($short.complete);
 }

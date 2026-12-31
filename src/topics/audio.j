@@ -45,7 +45,8 @@ export def struct VbrHeader {
  * `exact` is the field to read before trusting `durationMs`: it is true when
  * the frame count came from a VBR header or from counting every frame, and
  * false when it was estimated by dividing the stream size by the first
- * frame's bitrate.
+ * frame's bitrate, or when the count stopped in a stream that is mostly
+ * damage.
  *
  * @field present {bool} whether any MPEG audio frame was found at all
  * @field offset {int} where the first frame starts in the file
@@ -87,12 +88,15 @@ export def struct AudioInfo {
  * @field samples {int} how many PCM samples per channel they decode to
  * @field bytes {int} how many bytes the walked frames occupy
  * @field vbr {bool} whether the bitrate field changed between frames
+ * @field complete {bool} whether the walk reached the end of the audio, rather
+ *     than give up on the damage in it
  */
 def struct FrameScan {
     frames as int,
     samples as int,
     bytes as int,
-    vbr as bool
+    vbr as bool,
+    complete as bool
 };
 
 /**
@@ -111,7 +115,10 @@ export def struct ReadOptions {
  * Walks every frame when no VBR header states the frame count, which is the
  * only way to an exact duration for a VBR file without one. With `scan` false
  * and no VBR header, `durationMs` is the stream size divided by the first
- * frame's bitrate and `exact` is false. `end` is clamped to `len(data)`.
+ * frame's bitrate and `exact` is false. A VBR header that states more frames
+ * or bytes than the stream can hold (a truncated file, a false header) counts
+ * as none. `end` is clamped to `len(data)`. The search for a frame gives up
+ * on data made of false starts, which then has no audio.
  *
  * @param data {bytes} the whole file
  * @param start {int} where the audio may begin, past any ID3v2 tag
@@ -131,7 +138,8 @@ export func readAudio(data as bytes, start as int, end as int, opts? as ReadOpti
     if ($stop > len($data)) {
         $stop = len($data);
     }
-    def first as int init findFrameHeader($data, $start, $stop);
+    def search as SyncSearch init findFrameHeader($data, $start, $stop, SYNC_BUDGET);
+    def first as int init $search.at;
     if ($first < 0) {
         return $info;
     }
@@ -150,11 +158,11 @@ export func readAudio(data as bytes, start as int, end as int, opts? as ReadOpti
     $info.vbrHeader = $vbrHeader;
     $info.vbr = $vbrHeader.kind == "Xing" or $vbrHeader.kind == "VBRI";
 
-    if ($vbrHeader.frames > 0) {
+    if (isPlausible($vbrHeader, $header, $info.length)) {
         return finishFromVbrHeader($info, $header, $vbrHeader);
     }
     if ($opts.scan) {
-        return finishFromScan($info, $data, $header, $stop);
+        return finishFromScan($info, $data, $header, $stop, $search.budget);
     }
     $info.durationMs = durationFromBitrate($info.length, $header.bitrate);
     return $info;
@@ -172,6 +180,25 @@ export func readAudio(data as bytes, start as int, end as int, opts? as ReadOpti
  */
 export func readAudioWith(data as bytes, start as int, end as int, scan as bool) as AudioInfo {
     return readAudio($data, $start, $end, ReadOptions{scan: $scan});
+}
+
+/**
+ * Whether a VBR header states a frame count this stream can hold.
+ *
+ * Every frame takes at least the size of the shape's lowest bitrate, all but
+ * the last one in full.
+ *
+ * @param vbrHeader {VbrHeader} the encoder-written header
+ * @param header {FrameHeader} the first frame's header
+ * @param length {int} how many bytes of audio there are
+ * @return {bool} false for no frame count, or one (or a byte count) that is
+ *     more than `length` bytes can hold
+ */
+func isPlausible(vbrHeader as VbrHeader, header as FrameHeader, length as int) {
+    if ($vbrHeader.frames <= 0 or $vbrHeader.streamBytes > $length) {
+        return false;
+    }
+    return ($vbrHeader.frames - 1) * frameSizeTable($header)[1] <= $length;
 }
 
 /**
@@ -208,11 +235,17 @@ func finishFromVbrHeader(info as AudioInfo, header as FrameHeader, vbrHeader as 
  * @param data {bytes} the whole file
  * @param header {FrameHeader} the first frame's header
  * @param stop {int} one past the last audio byte
+ * @param budget {int} what is left of {@link SYNC_BUDGET}
  * @return {AudioInfo} a fresh value with the counted fields set
  */
-func finishFromScan(info as AudioInfo, data as bytes, header as FrameHeader, stop as int) {
+func finishFromScan(
+    info as AudioInfo,
+    data as bytes,
+    header as FrameHeader,
+    stop as int,
+    budget as int) {
     def out as AudioInfo init $info;
-    def scan as FrameScan init countFrames($data, $header, $stop);
+    def scan as FrameScan init countFrames($data, $header, $stop, $budget);
     if ($scan.frames == 0) {
         $out.durationMs = durationFromBitrate($out.length, $header.bitrate);
         return $out;
@@ -223,7 +256,7 @@ func finishFromScan(info as AudioInfo, data as bytes, header as FrameHeader, sto
     if ($out.vbr) {
         $out.bitrate = averageBitrate($scan.bytes, $out.durationMs, $header.bitrate);
     }
-    $out.exact = true;
+    $out.exact = $scan.complete;
     return $out;
 }
 
@@ -233,21 +266,28 @@ func finishFromScan(info as AudioInfo, data as bytes, header as FrameHeader, sto
  * Table-driven: the frame size is a lookup in a 256-entry table keyed by the
  * header's third byte (see {@link frameSizeByByte}), and one comparison of a
  * shape word rejects anything that is not a frame of the stream's shape. A
- * legal frame of a different shape rebuilds the table instead of being
- * mis-sized. A bitrate index that differs from the first frame's sets `vbr`.
+ * legal frame of a different shape switches to the table of that shape, built
+ * once, instead of being mis-sized. A bitrate index that differs from the first frame's sets `vbr`.
  * Where the chain breaks, the walk goes on at the next frame it finds, so
  * damage in the middle costs only the frames it hit.
  *
  * @param data {bytes} the whole file
  * @param first {FrameHeader} the first frame's header
  * @param stop {int} one past the last audio byte
+ * @param budget {int} how much searching past damage is worth, see
+ *     {@link SYNC_BUDGET}
  * @return {FrameScan} the counts; `frames` is 0 when the chain broke at once
  */
-func countFrames(data as bytes, first as FrameHeader, stop as int) {
+func countFrames(data as bytes, first as FrameHeader, stop as int, budget as int) {
     def rateBits as int init $data[$first.offset + 2] & 0x0c;
     def sizes as list of int init frameSizeByByte($first, $rateBits);
     def shape as int init frameShapeAt($data, $first.offset);
     def samplesEach as int init $first.samples;
+    # The size table and the samples per frame of every shape met so far.
+    def tables as map of int to list of int init {$shape: $sizes};
+    def samplesOf as map of int to int init {$shape: $samplesEach};
+    def left as int init $budget;
+    def complete as bool init true;
     def firstIndex as int init $data[$first.offset + 2] & 0xf0;
 
     def frames as int init 0;
@@ -270,20 +310,26 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
         if ($shapeHere != $shape or $data[$at] != 0xff) {
             $size = 0;
             if (isFrameHeaderAt($data, $at)) {
-                def changed as FrameHeader init parseFrameHeader($data, $at);
-                $sizes = frameSizeByByte($changed, $b2 & 0x0c);
-                $shape = frameShapeAt($data, $at);
-                $samplesEach = $changed.samples;
+                if (not maps.has($tables, $shapeHere)) {
+                    def changed as FrameHeader init parseFrameHeader($data, $at);
+                    $tables[$shapeHere] = frameSizeByByte($changed, $b2 & 0x0c);
+                    $samplesOf[$shapeHere] = $changed.samples;
+                }
+                $sizes = $tables[$shapeHere];
+                $shape = $shapeHere;
+                $samplesEach = $samplesOf[$shapeHere];
                 $size = $sizes[$b2];
             }
         }
         if ($size == 0) {
-            def next as int init resumeOffset($data, $at, $stop, $shape);
-            if ($next < 0) {
+            def next as SyncSearch init resumeOffset($data, $at, $stop, $shape, $left);
+            $left = $next.budget;
+            if ($next.at < 0) {
+                $complete = $left > 0;
                 break;
             }
-            $skipped = $skipped + $next - $at;
-            $at = $next;
+            $skipped = $skipped + $next.at - $at;
+            $at = $next.at;
             continue;
         }
         if (($b2 & 0xf0) != $firstIndex) {
@@ -297,7 +343,8 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
         frames: $frames,
         samples: $samples,
         bytes: $at - $first.offset - $skipped,
-        vbr: $vbr
+        vbr: $vbr,
+        complete: $complete
     };
 }
 
@@ -312,21 +359,23 @@ func countFrames(data as bytes, first as FrameHeader, stop as int) {
  * @param from {int} where the chain broke
  * @param stop {int} one past the last audio byte
  * @param shape {int} the shape of the frames so far, see {@link frameShapeAt}
- * @return {int} the offset of the next frame, or `-1` when there is none
+ * @param budget {int} how much searching is left, see {@link SYNC_BUDGET}
+ * @return {SyncSearch} the offset of the next frame and the budget left
  */
-func resumeOffset(data as bytes, from as int, stop as int, shape as int) {
-    def at as int init findFrameHeader($data, $from, $stop);
-    while ($at >= 0) {
+func resumeOffset(data as bytes, from as int, stop as int, shape as int, budget as int) {
+    def found as SyncSearch init findFrameHeader($data, $from, $stop, $budget);
+    while ($found.at >= 0) {
+        def at as int init $found.at;
         if (frameShapeAt($data, $at) == $shape) {
             def end as int init $at + parseFrameHeader($data, $at).frameSize;
             if ($end + 4 <= $stop and isFrameHeaderAt($data, $end) and frameShapeAt($data, $end) ==
                 $shape) {
-                return $at;
+                return $found;
             }
         }
-        $at = findFrameHeader($data, $at + 1, $stop);
+        $found = findFrameHeader($data, $at + 1, $stop, $found.budget - SYNC_CHAIN_COST);
     }
-    return -1;
+    return $found;
 }
 
 /**

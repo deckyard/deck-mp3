@@ -373,3 +373,14 @@ func testParseScalesWithTheNumberOfEntries() {
     def pl as Playlist init parsePlaylist(strings.replicate("a.mp3\n", 20000));
     testing.assertEqual(len($pl.entries), 20000);
 }
+
+# A blank path line is no entry: its `#EXTINF` would describe the next one.
+func testAnEntryWithoutAPathIsRefused() {
+    for (def blank in ["", "  ", "\t"]) {
+        def list1 as Playlist init newPlaylist();
+        $list1.entries = [playlistEntry($blank, "First", 10), playlistEntry("b.mp3", "Second", 20)];
+        testing.assertThrowsArgs("buildPlaylist", [$list1], ERROR_KIND);
+        $list1.extended = false;
+        testing.assertThrowsArgs("buildPlaylist", [$list1], ERROR_KIND);
+    }
+}

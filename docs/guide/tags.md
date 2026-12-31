@@ -41,7 +41,10 @@ A missing field is `""`, `0` or an empty list or map. For a text frame that
 appears twice, the first one wins.
 
 Writing puts the year in `TDRC` on ID3v2.4 (the full `date` when set,
-otherwise `year`) and in `TYER` / `TYE` on ID3v2.3 and 2.2. Only fields that
+otherwise `year`) and in `TYER` / `TYE` on ID3v2.3 and 2.2 (`year`, otherwise
+the year of `date`). A tag read from a file has both fields set, so change
+both, or empty the one you do not want written: two fields that state
+different years are an error. Only fields that
 are set produce frames, and empty comments and pictures with no data are
 skipped.
 
@@ -53,6 +56,8 @@ An edit is an assignment to a copy:
 def edited as mp3.Tag init $track.tag;
 $edited.genre = "Electronic";
 $edited.albumArtist = "Maike Vandervaart";
+$edited.year = "2020";
+$edited.date = "2020-05-01";    # or "" for the year alone
 
 mp3.save(mp3.withTag($track, $edited), $track.path);
 ```

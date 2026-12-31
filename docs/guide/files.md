@@ -67,7 +67,9 @@ same with explicit options.
 
 The write is atomic. The result is built in a temporary file beside the
 target, named with a random v4 UUID so nothing can create it in advance, and
-renamed over the target; on failure the temporary file is removed. Because
+flushed to the storage device and renamed over the target; on failure the
+temporary file is removed. After a crash or a power loss the target is the
+old file or the new one, never part of one. Because
 it is a rename, the target is replaced, not written through: a symlink
 becomes a regular file and a hard link stops sharing. The permission bits of
 an existing target are kept. The audio is streamed

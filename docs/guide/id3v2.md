@@ -125,6 +125,8 @@ A damaged tag yields what can be read:
   length of at most 16 MiB and expands to at most 16 MiB, and while the
   tag's frames together stay within 64 MiB; otherwise, or when it does not decompress, its body is kept compressed, so a crafted
   file cannot make the reader allocate what it asks for;
+- frames past the first 10,000, and strings past the first 1,000 of one text
+  frame, are left out;
 - an encrypted frame is dropped;
 - a grouped frame loses its group byte;
 - a text encoding byte outside 0-3 is read as ISO-8859-1.

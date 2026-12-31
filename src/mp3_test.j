@@ -24,6 +24,7 @@ use convert;
 use encoding;
 use fs;
 use path;
+use time;
 
 include "topics/core_test.j";
 include "topics/genres_test.j";

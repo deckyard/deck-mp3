@@ -136,35 +136,100 @@ func decodeLatin1(data as bytes) {
  */
 func decodeUtf16(data as bytes, bigEndian as bool) {
     def size as int init len($data);
-    def i as int init 0;
+    def start as int init 0;
     def big as bool init $bigEndian;
     if ($size >= 2) {
-        def first as int init $data[0];
-        def second as int init $data[1];
-        if ($first == 0xff and $second == 0xfe) {
+        if ($data[0] == 0xff and $data[1] == 0xfe) {
             $big = false;
-            $i = 2;
-        } elseif ($first == 0xfe and $second == 0xff) {
+            $start = 2;
+        } elseif ($data[0] == 0xfe and $data[1] == 0xff) {
             $big = true;
-            $i = 2;
+            $start = 2;
         }
     }
+    def codec as string init "utf-16le";
+    if ($big) {
+        $codec = "utf-16be";
+    }
+    try {
+        return encoding.decode($codec, $data[$start..$size]);
+    } catch (e) {
+        # The codec is strict: damaged text goes through the lenient reader.
+        return decodeDamagedUtf16($data[$start..$size], $big, $codec);
+    }
+}
+
+/** How many bytes of damaged UTF-16 are decoded at once. */
+def const UTF16_BLOCK as int init 1024;
+
+/**
+ * Decode UTF-16 that the codec refuses, block by block.
+ *
+ * Only a block with damage in it is read unit by unit, so the memory used
+ * stays in proportion to the text.
+ *
+ * @param data {bytes} the bytes after any byte-order mark
+ * @param big {bool} the byte order
+ * @param codec {string} the codec for that byte order
+ * @return {string} the decoded text
+ */
+func decodeDamagedUtf16(data as bytes, big as bool, codec as string) {
+    def size as int init len($data);
+    def blocks as list of string init [];
+    def at as int init 0;
+    while ($at < $size) {
+        def end as int init $at + UTF16_BLOCK;
+        if ($end >= $size) {
+            $end = $size;
+        } elseif ($end + 2 <= $size and isSurrogatePairAt($data, $end - 2, $big)) {
+            $end = $end + 2;
+        }
+        def block as bytes init $data[$at..$end];
+        $at = $end;
+        try {
+            $blocks[] = encoding.decode($codec, $block);
+        } catch (e) {
+            $blocks[] = decodeUtf16Units($block, $big);
+        }
+    }
+    return strings.join($blocks, "");
+}
+
+/**
+ * Whether the two code units at `offset` are a high and a low surrogate.
+ *
+ * @param data {bytes} the buffer, with four bytes readable at `offset`
+ * @param offset {int} the first of the four bytes
+ * @param big {bool} the byte order
+ * @return {bool} true for a surrogate pair
+ */
+func isSurrogatePairAt(data as bytes, offset as int, big as bool) {
+    return (utf16Unit($data, $offset, $big) & 0xfc00) == 0xd800 and
+        (utf16Unit($data, $offset + 2, $big) & 0xfc00) == 0xdc00;
+}
+
+/**
+ * Decode UTF-16 unit by unit, damage as U+FFFD.
+ *
+ * @param data {bytes} the bytes to decode
+ * @param big {bool} the byte order
+ * @return {string} the decoded text
+ */
+func decodeUtf16Units(data as bytes, big as bool) {
+    def size as int init len($data);
+    def i as int init 0;
     def parts as list of string init [];
     while ($i + 1 < $size) {
         def unit as int init utf16Unit($data, $i, $big);
-        $i = $i + 2;
-        if ($unit >= 0xd800 and $unit <= 0xdbff and $i + 1 < $size) {
-            def low as int init utf16Unit($data, $i, $big);
-            if ($low >= 0xdc00 and $low <= 0xdfff) {
-                $i = $i + 2;
-                def high as int init ($unit - 0xd800) << 10;
-                $parts[] = convert.fromCodepoint(0x10000 + $high + ($low - 0xdc00));
-                continue;
-            }
-        }
-        if ($unit >= 0xd800 and $unit <= 0xdfff) {
-            $parts[] = convert.fromCodepoint(REPLACEMENT);
+        if ($i + 3 < $size and isSurrogatePairAt($data, $i, $big)) {
+            def low as int init utf16Unit($data, $i + 2, $big);
+            $parts[] = convert.fromCodepoint(0x10000 + (($unit - 0xd800) << 10) + ($low - 0xdc00));
+            $i = $i + 4;
             continue;
+        }
+        $i = $i + 2;
+        if ($unit >= 0xd800 and $unit <= 0xdfff) {
+            $unit = REPLACEMENT;
         }
         $parts[] = convert.fromCodepoint($unit);
     }
@@ -404,26 +469,26 @@ func readTerminated(data as bytes, offset as int, enc as int) {
  * @return {int} the terminator offset, or `-1` when there is none
  */
 func terminatorIndex(data as bytes, offset as int, width as int) {
-    def size as int init len($data);
-    if ($width == 1) {
-        def i as int init $offset;
-        while ($i < $size) {
-            if ($data[$i] == 0) {
-                return $i;
-            }
-            $i = $i + 1;
+    def needle as bytes init binary.make($width, 0);
+    def hit as int init binary.indexOf($data, $needle, $offset);
+    while ($width == 2 and $hit >= 0 and ($hit - $offset) % 2 != 0) {
+        # Two NULs across a unit boundary: the unit that starts with the second
+        # one is the terminator when its other byte is NUL too.
+        if ($hit + 2 < len($data) and $data[$hit + 2] == 0) {
+            return $hit + 1;
         }
-        return -1;
+        $hit = binary.indexOf($data, $needle, $hit + 1);
     }
-    def j as int init $offset;
-    while ($j + 1 < $size) {
-        if ($data[$j] == 0 and $data[$j + 1] == 0) {
-            return $j;
-        }
-        $j = $j + 2;
-    }
-    return -1;
+    return $hit;
 }
+
+/**
+ * How many strings of one text frame are read.
+ *
+ * Far past any real frame, which lists a few artists or genres. Without a
+ * bound, a frame of terminators would cost a step per terminator.
+ */
+def const MAX_FRAME_VALUES as int init 1000;
 
 /**
  * Split a text frame body into its values.
@@ -431,6 +496,7 @@ func terminatorIndex(data as bytes, offset as int, width as int) {
  * ID3v2.4 allows several values in one text frame, separated by a terminator
  * in the frame's encoding. Earlier versions allow one, so a trailing NUL is
  * padding rather than a separator: either way, empty values are dropped.
+ * Reading stops after {@link MAX_FRAME_VALUES} strings.
  *
  * @param data {bytes} the frame body after its encoding byte
  * @param enc {int} one of the four `TEXT_*` constants
@@ -440,7 +506,16 @@ func splitValues(data as bytes, enc as int) {
     def values as list of string init [];
     def at as int init 0;
     def size as int init len($data);
-    while ($at < $size) {
+    def width as int init terminatorSize($enc);
+    def read as int init 0;
+    while ($at < $size and $read < MAX_FRAME_VALUES) {
+        # A run of terminators is a run of empty values: one step.
+        def run as int init runEnd($data, $at, 0) - $at;
+        if ($run >= $width) {
+            $at = $at + $run - $run % $width;
+            continue;
+        }
+        $read = $read + 1;
         def field as TextField init readTerminated($data, $at, $enc);
         if ($field.text != "") {
             $values[] = $field.text;

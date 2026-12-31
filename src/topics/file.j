@@ -251,7 +251,8 @@ export func withTag(track as Track, tag as Tag) as Track {
  * @param tag {Tag} the tag to write
  * @param options {WriteOptions} what to write
  * @return {bytes} the new file
- * @throws {Error} kind "mp3" when `options.major` is not 2-4 or
+ * @throws {Error} kind "mp3" when the tag's `year` and `date` state different
+ *     years, `options.major` is not 2-4 or
  *     `options.padding` is negative
  * @example
  *   def out as bytes init mp3.write($data, $tag, mp3.defaultOptions());
@@ -303,8 +304,9 @@ func trailerBytes(tag as Tag, options as WriteOptions) {
  * Write a file's audio out under a new tag, atomically.
  *
  * The new file is built beside the target under an unguessable name and
- * renamed over it, so an interrupted write cannot leave a half-tagged file
- * where the original was, and nothing can pre-create the temporary file to
+ * renamed over it once its content is on the storage device, so an interrupted
+ * write, a power loss included, cannot leave a half-tagged file where the
+ * original was, and nothing can pre-create the temporary file to
  * redirect the write. Source and target may be the same path.
  *
  * Being a rename, it replaces the target rather than writing through it: a
@@ -319,7 +321,8 @@ func trailerBytes(tag as Tag, options as WriteOptions) {
  * @param target {string} where to write the result
  * @param tag {Tag} the tag to write
  * @param options {WriteOptions} what to write
- * @throws {Error} kind "mp3" for invalid `options`; kind "runtime" from
+ * @throws {Error} kind "mp3" for invalid `options` or a tag whose `year` and
+ *     `date` state different years; kind "runtime" from
  *     `fs` when the source cannot be read or the target cannot be written
  * @example
  *   mp3.writeFile("song.mp3", "song.mp3", $tag, mp3.defaultOptions());
@@ -337,6 +340,24 @@ export func writeFile(
     errdefer removeQuietly($temp);
     streamOut($temp, $target, $head, $data, $range, $tail);
     fs.rename($temp, $target);
+    syncName($target);
+}
+
+/**
+ * Flush the directory entry of a file that was just renamed.
+ *
+ * Not every file system can flush a directory (a VirtualBox or network share
+ * refuses it). The file is complete by then, and a crash leaves either it or
+ * the one it replaced, so the refusal is not an error.
+ *
+ * @param target {string} the renamed file
+ */
+func syncName(target as string) {
+    try {
+        fs.syncDir(path.dir($target));
+    } catch (e) {
+        return;
+    }
 }
 
 /**
@@ -376,6 +397,7 @@ func streamOut(
     if (fs.exists($target)) {
         fs.chmod($temp, fs.stat($target).mode & 0o777);
     }
+    fs.sync($handle);
 }
 
 /**
@@ -407,7 +429,8 @@ func removeQuietly(path as string) {
  *
  * @param track {Track} the track to write; its `path` is the source
  * @param target {string} where to write it, which may be `track.path`
- * @throws {Error} kind "mp3" when `track.path` is empty; kind "runtime"
+ * @throws {Error} kind "mp3" when `track.path` is empty or the tag's `year` and
+ *     `date` state different years; kind "runtime"
  *     from `fs` when a file cannot be read or written
  * @example
  *   def tag as mp3.Tag init $track.tag;

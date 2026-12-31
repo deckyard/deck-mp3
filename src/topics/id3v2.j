@@ -61,6 +61,14 @@ def const MAX_DECOMPRESSED as int init 16777216;
 def const MAX_DECOMPRESSED_TOTAL as int init 67108864;
 
 /**
+ * How many frames of one tag are read.
+ *
+ * A real tag has tens. A tag of empty frames would otherwise cost many times
+ * its size in memory; the frames past the bound are left out.
+ */
+def const MAX_FRAMES as int init 10000;
+
+/**
  * One ID3v2 frame, as stored.
  *
  * The body is kept raw: already de-unsynchronised and decompressed, but not
@@ -147,6 +155,7 @@ export func id3v2Size(data as bytes) as int {
  * frames are expanded, and encrypted frames are dropped. A frame that runs
  * past the end of the tag, or an illegal identifier, ends the frame list
  * without an error, so a damaged tag yields the frames before the damage.
+ * Frames past the first 10,000 are left out.
  * A major version outside 2-4 or a version byte of `ff` reads as absent.
  *
  * @param data {bytes} the whole file
@@ -234,10 +243,12 @@ func readFrames(body as bytes, start as int, major as int, unsync as bool) {
     def at as int init $start;
     def budget as int init MAX_DECOMPRESSED_TOTAL;
 
-    while ($at + $headerLength <= $size) {
+    def read as int init 0;
+    while ($at + $headerLength <= $size and $read < MAX_FRAMES) {
         if ($body[$at] == 0) {
             break;
         }
+        $read = $read + 1;
         def id as string init decodeLatin1($body[$at..$at + $idLength]);
         if (not isFrameId($id)) {
             break;

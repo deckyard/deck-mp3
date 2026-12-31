@@ -115,3 +115,13 @@ func testResolveGenreWithSeveralReferences() {
     testing.assertEqual(resolveGenre("(17)(Live)"), "(Live)");
     testing.assertEqual(resolveGenre("(Live)"), "(Live)");
 }
+
+func testResolveGenreReadsABoundedReferenceList() {
+    testing.assertEqual(resolveGenre("(17) \t (39)  Goa "), "Goa");
+    testing.assertEqual(resolveGenre(strings.replicate("(17)", 100) + "Goa"), "Goa");
+    testing.assertEqual(resolveGenre(strings.replicate("(17)", 101) + "Goa"), "Rock");
+    def many as string init strings.replicate("(17)", 200000);
+    def start as time.Time init time.now();
+    testing.assertEqual(resolveGenre($many), "Rock");
+    testing.assertTrue(time.milliseconds(time.sub(time.now(), $start)) < 2000);
+}

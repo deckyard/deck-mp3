@@ -165,28 +165,52 @@ def const LEADING_INT_MAX as int init 999999999;
  * @return {int} the leading number, 0 to `LEADING_INT_MAX`
  */
 func leadingInt(s as string) {
-    def trimmed as string init strings.trim($s);
-    def n as int init 0;
-    def seen as bool init false;
-    def chars as list of string init strings.chars($trimmed);
-    for (def ch in $chars) {
-        def code as int init convert.toCodepoint($ch);
-        if ($code < 0x30 or $code > 0x39) {
-            break;
-        }
-        $seen = true;
-        if ($n > LEADING_INT_MAX) {
-            continue;
-        }
-        $n = $n * 10 + ($code - 0x30);
-    }
-    if (not $seen) {
+    # Ten significant digits are past LEADING_INT_MAX already.
+    def digits as string init regex.find('^0*([0-9]{0,10})', strings.trim($s)).groups[0];
+    if ($digits == "") {
         return 0;
     }
+    def n as int init convert.toInt($digits);
     if ($n > LEADING_INT_MAX) {
         return LEADING_INT_MAX;
     }
     return $n;
+}
+
+/** How many bytes {@link runEnd} compares at once. */
+def const RUN_BLOCK as int init 4096;
+
+/**
+ * Where a run of one byte value ends.
+ *
+ * A long run is compared in blocks, which costs a fraction of a step per
+ * byte.
+ *
+ * @param data {bytes} the buffer
+ * @param offset {int} where to start
+ * @param value {int} the byte value
+ * @return {int} the first offset from `offset` on that holds another value, or
+ *     the end of the buffer
+ */
+func runEnd(data as bytes, offset as int, value as int) {
+    def size as int init len($data);
+    def at as int init $offset;
+    while ($at < $size and $at < $offset + 16) {
+        if ($data[$at] != $value) {
+            return $at;
+        }
+        $at = $at + 1;
+    }
+    def step as int init RUN_BLOCK;
+    def block as bytes init binary.make($step, $value);
+    while ($step > 0) {
+        if ($at + $step <= $size and $data[$at..$at + $step] == $block[..$step]) {
+            $at = $at + $step;
+        } else {
+            $step = $step // 2;
+        }
+    }
+    return $at;
 }
 
 /**

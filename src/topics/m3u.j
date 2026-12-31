@@ -301,11 +301,13 @@ func stripBom(text as string) {
  *
  * Titles often come from tags, so a line break in a title or group is written
  * as a space. A relative path that starts with `#` is written with `./` in
- * front, because the line would read as a comment.
+ * front, because the line would read as a comment. A path is written as it is;
+ * blanks at its ends are lost when {@link parsePlaylist} reads it back.
  *
  * @param playlist {Playlist} the playlist to render
  * @return {string} the playlist text, ending in a newline; `""` when empty
- * @throws {Error} kind "mp3" when a path holds a line break
+ * @throws {Error} kind "mp3" when a path is blank or holds a line
+ *     break
  * @example
  *   fs.writeString("set.m3u8", mp3.buildPlaylist($pl));
  */
@@ -355,9 +357,12 @@ func oneLine(text as string) {
  *
  * @param entryPath {string} the entry's path
  * @return {string} the path, with `./` in front when it starts with `#`
- * @throws {Error} kind "mp3" when the path holds a line break
+ * @throws {Error} kind "mp3" when the path is blank or holds a line break
  */
 func pathLine(entryPath as string) {
+    if (strings.trim($entryPath) == "") {
+        fail("a playlist entry needs a path");
+    }
     if (strings.contains($entryPath, "\n") or strings.contains($entryPath, "\r")) {
         fail("a playlist path cannot hold a line break");
     }
@@ -464,7 +469,8 @@ export func openPlaylist(playlistPath as string) as Playlist {
  *
  * @param playlist {Playlist} the playlist to write
  * @param playlistPath {string} where to write it
- * @throws {Error} kind "mp3" when a path holds a line break; kind "runtime"
+ * @throws {Error} kind "mp3" when a path is blank or holds a line
+ *     break; kind "runtime"
  *     from `fs` when the file cannot be written
  * @example
  *   mp3.savePlaylist($pl, "/music/set.m3u8");

@@ -263,6 +263,14 @@ export func genreNumber(name as string) as int {
 }
 
 /**
+ * How many `(n)` references of one genre text are looked at.
+ *
+ * A real one has one or two. Past this many the text is a reference list with
+ * no refinement.
+ */
+def const MAX_GENRE_REFS as int init 100;
+
+/**
  * Resolve an ID3v2 `TCON` genre string to a readable name.
  *
  * `TCON` has carried four spellings over the versions: a bare name
@@ -286,13 +294,21 @@ export func resolveGenre(raw as string) as string {
         return "";
     }
     def named as string init "";
-    def rest as string init $text;
-    while (strings.startsWith($rest, "(") and not strings.startsWith($rest, "((")) {
-        def close as int init strings.indexOf($rest, ")");
+    def size as int init len($text);
+    # The offset after the references read so far and the spaces behind them.
+    def at as int init 0;
+    def refs as int init 0;
+    while ($at < $size and $text[$at..$at + 1] == "(" and
+        ($at + 1 == $size or $text[$at + 1..$at + 2] != "(")) {
+        if ($refs == MAX_GENRE_REFS) {
+            $at = $size;
+            break;
+        }
+        def close as int init strings.indexOf($text, ")", $at);
         if ($close < 0) {
             break;
         }
-        def inner as string init $rest[1..$close];
+        def inner as string init $text[$at + 1..$close];
         def resolved as string init refinementName($inner);
         if ($resolved == "" and not isAllDigits($inner)) {
             break;
@@ -300,13 +316,17 @@ export func resolveGenre(raw as string) as string {
         if ($named == "") {
             $named = $resolved;
         }
-        $rest = strings.trim($rest[$close + 1..]);
-    }
-    if ($rest != "" and $rest != $text) {
-        if (strings.startsWith($rest, "((")) {
-            return $rest[1..];
+        $refs = $refs + 1;
+        $at = $close + 1;
+        while ($at < $size and strings.trim($text[$at..$at + 1]) == "") {
+            $at = $at + 1;
         }
-        return $rest;
+    }
+    if ($at > 0 and $at < $size) {
+        if (strings.startsWith($text[$at..], "((")) {
+            return $text[$at + 1..];
+        }
+        return $text[$at..];
     }
     if ($named != "") {
         return $named;
@@ -350,15 +370,5 @@ func refinementName(inner as string) {
  * @return {bool} true when `s` is one or more digits and nothing else
  */
 func isAllDigits(s as string) {
-    if ($s == "") {
-        return false;
-    }
-    def chars as list of string init strings.chars($s);
-    for (def ch in $chars) {
-        def code as int init convert.toCodepoint($ch);
-        if ($code < 0x30 or $code > 0x39) {
-            return false;
-        }
-    }
-    return true;
+    return regex.matches('^[0-9]+$', $s);
 }

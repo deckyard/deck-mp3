@@ -23,7 +23,8 @@ The deck throws for:
 - no legal frame header at the offset given to `parseFrameHeader`,
 - a text encoding outside 0-3 passed to `decodeText` or `encodeText`, and
   text ISO-8859-1 cannot spell passed to `encodeText` with `TEXT_LATIN1`,
-- a playlist path with a line break passed to `buildPlaylist` or
+- a tag whose `year` and `date` state different years, passed to a writer,
+- a blank playlist path or one with a line break passed to `buildPlaylist` or
   `savePlaylist`,
 - `save` on a track parsed from a buffer, which has no source file.
 

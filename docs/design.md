@@ -52,7 +52,10 @@ Out of scope:
   else UTF-8 on ID3v2.4 and UTF-16 with a BOM on 2.2 and 2.3, which have no
   UTF-8.
 - **Year by version.** The year goes to `TDRC` on ID3v2.4 (the full `date`
-  when set) and to `TYER` on earlier versions.
+  when set) and to `TYER` on earlier versions. Reading sets both fields, so
+  after an edit of one alone they contradict each other. Which one was meant
+  cannot be told, and either guess would drop an edit silently, so the
+  writers throw.
 - **Saving keeps the file's shape.** `defaultOptions()` writes ID3v2.4 with
   `DEFAULT_PADDING` (1024) bytes of padding and no ID3v1. `save` instead
   keeps the original ID3v2 major version and ID3v1 presence of the track it
@@ -65,11 +68,16 @@ Out of scope:
   target and renames it over the target. Beside the target because a rename
   cannot cross filesystems. A temporary file that replaces a target is
   created readable by its owner only and takes the target's permission bits
-  once its content is complete. The temporary name is random, so nobody can
+  once its content is complete. It is flushed to the device before the
+  rename, and the directory after it, so a power loss leaves the old file or
+  the new one. A file system that cannot flush a directory (some shares) is
+  not an error. The temporary name is random, so nobody can
   pre-create it as a symlink. A symlinked target therefore becomes
   a regular file. A failed write removes the temporary file.
 - **Duration without a full scan when possible.** A Xing or VBRI header
-  gives the exact frame count. Without one and without a scan, the duration
+  gives the exact frame count, unless it states more frames or bytes than the
+  stream can hold: then the file is truncated or the header false, and it
+  counts as none. Without one and without a scan, the duration
   is estimated from the first frame's bitrate and `exact` is false; a full
   scan walks the frame chain with a table-driven frame-size lookup and steps
   over damage to the next two frames of the same shape. CBR keeps
@@ -101,6 +109,13 @@ The deck assumes a file may be crafted:
   of at most 16 MiB, and expansion stops at that bound whatever the frame
   states. The frames of one tag share a budget of 64 MiB. Otherwise the body
   is kept compressed.
+- One tag gives at most 10,000 frames, one text frame at most 1,000 strings
+  and one genre text at most 100 `(n)` references; what follows is left out.
+- The search for a frame header, at the start and after damage, has a budget
+  of false starts per file (`SYNC_BUDGET`). Real streams stay far below it; a
+  file made to exceed it reads as having no audio, or as an inexact count.
+- UTF-16 is decoded by the interpreter's codec. Only text it refuses is
+  decoded in Jennifer, in small blocks, so memory stays in proportion.
 - Every byte read is bounds-checked; sizes are validated against what is
   left of the tag before a frame is cut out.
 - A leading number in a text field (track, disc, genre reference) saturates

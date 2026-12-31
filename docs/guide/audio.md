@@ -41,6 +41,9 @@ when the frame after it also starts with a legal header, which rejects `ff ex`
 byte pairs inside audio data or embedded artwork. A frame that runs past the
 end of the audio still counts, so a truncated file is found.
 
+The search has a budget: it passes tens of megabytes of artwork or damage,
+but gives up on data made of false starts, and the file then has no audio.
+
 ```jennifer
 $info.offset;   # where the first frame starts
 $info.length;   # bytes from there to end
@@ -50,9 +53,12 @@ $info.length;   # bytes from there to end
 
 `durationMs` comes from one of three sources, in order:
 
-1. a Xing, Info or VBRI header that states a frame count: exact;
+1. a Xing, Info or VBRI header that states a frame count the stream can hold:
+   exact. One that states more frames or bytes than there are, as in a
+   truncated download, is not used;
 2. otherwise, with scanning on (the default), a walk over every frame:
-   exact. Bytes in the middle that are not frames are stepped over;
+   exact. Bytes in the middle that are not frames are stepped over; a walk
+   that gives up on them (see above) is not exact;
 3. otherwise, the stream length divided by the first frame's bitrate: an
    estimate.
 
